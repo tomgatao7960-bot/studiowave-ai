@@ -23,8 +23,9 @@ export function ensureStorageDirs() {
 export function getDefaultSettings(): AppSettings {
   const envGemini = process.env.GEMINI_API_KEY?.trim() || '';
   return {
-    provider: 'heartmula',
+    provider: 'heartmula-v2',
     geminiApiKey: envGemini,
+    hfToken: process.env.HF_TOKEN?.trim() || '',
     lyriaModel: 'lyria-4',
     preferredAudioFormat: 'mp3',
     autoCoverArt: true,
@@ -49,6 +50,7 @@ export function loadSettings(): AppSettings {
       ...defaults,
       ...raw,
       geminiApiKey: raw.geminiApiKey || defaults.geminiApiKey,
+      hfToken: raw.hfToken || defaults.hfToken,
       elevenLabsApiKey: raw.elevenLabsApiKey || defaults.elevenLabsApiKey,
       sunoApiKey: raw.sunoApiKey || defaults.sunoApiKey,
       customEndpointKey: raw.customEndpointKey || defaults.customEndpointKey,
@@ -100,6 +102,7 @@ export function toPublicSettings(settings: AppSettings): PublicSettings {
     customEndpointUrl: settings.customEndpointUrl,
     hasGeminiKey: Boolean(settings.geminiApiKey),
     geminiKeyMasked: maskKey(settings.geminiApiKey),
+    hasHfToken: Boolean(settings.hfToken),
     hasElevenLabsKey: Boolean(settings.elevenLabsApiKey),
     hasSunoKey: Boolean(settings.sunoApiKey),
     hasCustomKey: Boolean(settings.customEndpointKey),

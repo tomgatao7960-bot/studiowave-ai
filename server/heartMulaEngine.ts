@@ -232,11 +232,17 @@ async function callGradioSpace(
   baseUrl: string,
   endpointName: string,
   dataArgs: unknown[],
-  timeoutMs = 240_000
+  timeoutMs = 240_000,
+  hfToken?: string
 ): Promise<{ audioUrl: string }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (hfToken?.trim()) {
+    headers.Authorization = `Bearer ${hfToken.trim()}`;
+  }
+
   const postRes = await fetch(`${baseUrl}/gradio_api/call/${endpointName}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ data: dataArgs }),
     signal: AbortSignal.timeout(30_000),
   });
@@ -251,7 +257,11 @@ async function callGradioSpace(
     throw new Error(`Gradio Space ${baseUrl} não retornou event_id.`);
   }
 
+  const sseHeaders: Record<string, string> = {};
+  if (hfToken?.trim()) sseHeaders.Authorization = `Bearer ${hfToken.trim()}`;
+
   const sseRes = await fetch(`${baseUrl}/gradio_api/call/${endpointName}/${event_id}`, {
+    headers: sseHeaders,
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!sseRes.ok) {
@@ -266,7 +276,8 @@ async function callGradioSpace(
 
   const fileObj = parsed[0] as { url?: string; path?: string } | string | null;
   if (!fileObj) {
-    throw new Error(`Gradio Space ${baseUrl} não retornou objeto de áudio.`);
+    const note = typeof parsed[1] === 'string' ? parsed[1].replace(/\s+/g, ' ').slice(0, 180) : '';
+    throw new Error(`Limite/recusa em ${baseUrl}${note ? `: ${note}` : ' (sem áudio retornado)'}`);
   }
 
   let audioUrl = '';
@@ -302,33 +313,39 @@ function estimateDurationFromBuffer(buffer: Buffer, format: AudioFormat): number
 export async function generateMusicWithHeartMuLa(
   req: HeartMulaRequest,
   onProgress?: (label: string) => void,
-  preferredServer: 'official' | 'mirror' = 'official'
+  preferredServer: 'official' | 'mirror' = 'mirror',
+  hfToken?: string
 ): Promise<HeartMulaResult> {
   const cappedDuration = Math.max(30, Math.min(HARD_MAX_DURATION_SEC, req.durationSec || HARD_MAX_DURATION_SEC));
-  // Keep ZeroGPU free-tier safe duration <= 110s on mirror (avoids "ZeroGPU illegal duration" 372s error!)
-  const zeroGpuSafeDuration = Math.max(40, Math.min(110, cappedDuration));
+  // Empirically proven ZeroGPU free limit: 90s music = ~154s GPU (< 180s max)! Avoids "ZeroGPU illegal duration" error!
+  const zeroGpuSafeDuration = Math.max(35, Math.min(90, cappedDuration));
   const safeReq = { ...req, durationSec: cappedDuration };
   const styleTags = buildHeartMulaStyleTags(safeReq);
-  // Keep lyrics strictly <= 900 chars so HeartMuLa official NEVER returns empty audio!
-  const guarded = enforceMaxDurationLyrics(req.lyrics, cappedDuration, 900);
-  const lyrics = normalizeLyricsForHeartMula(guarded.trimmedLyrics, req.instrumentalOnly).slice(0, 920);
+  // Keep lyrics strictly <= 820 chars so both HeartMuLa servers accept reliably
+  const guarded = enforceMaxDurationLyrics(req.lyrics, Math.min(cappedDuration, 140), 820);
+  const lyrics = normalizeLyricsForHeartMula(guarded.trimmedLyrics, req.instrumentalOnly).slice(0, 840);
 
   const officialAttempt = {
     name: 'heartmula-official',
     run: () =>
-      callGradioSpace('https://heartmula-heartmula.hf.space', 'generate', [styleTags, lyrics]),
+      callGradioSpace(
+        'https://heartmula-heartmula.hf.space',
+        'generate',
+        [styleTags, lyrics],
+        240_000,
+        hfToken
+      ),
   };
   const mirrorAttempt = {
     name: 'heartmula-mirror',
     run: () =>
-      callGradioSpace('https://mrfakename-heartmula.hf.space', 'generate_music', [
-        lyrics,
-        styleTags,
-        zeroGpuSafeDuration,
-        1.0,
-        50,
-        1.5,
-      ]),
+      callGradioSpace(
+        'https://mrfakename-heartmula.hf.space',
+        'generate_music',
+        [lyrics, styleTags, zeroGpuSafeDuration, 1.0, 50, 1.5],
+        240_000,
+        hfToken
+      ),
   };
 
   const attempts =

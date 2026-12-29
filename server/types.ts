@@ -71,6 +71,7 @@ export interface GenerationJob {
 export interface AppSettings {
   provider: EngineProvider;
   geminiApiKey: string;
+  hfToken: string;
   lyriaModel: LyriaModel;
   preferredAudioFormat: AudioFormat;
   autoCoverArt: boolean;
@@ -82,9 +83,10 @@ export interface AppSettings {
   customEndpointKey: string;
 }
 
-export interface PublicSettings extends Omit<AppSettings, 'geminiApiKey' | 'elevenLabsApiKey' | 'sunoApiKey' | 'customEndpointKey'> {
+export interface PublicSettings extends Omit<AppSettings, 'geminiApiKey' | 'hfToken' | 'elevenLabsApiKey' | 'sunoApiKey' | 'customEndpointKey'> {
   hasGeminiKey: boolean;
   geminiKeyMasked: string;
+  hasHfToken: boolean;
   hasElevenLabsKey: boolean;
   hasSunoKey: boolean;
   hasCustomKey: boolean;

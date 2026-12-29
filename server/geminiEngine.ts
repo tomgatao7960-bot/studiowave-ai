@@ -16,6 +16,23 @@ function createClient(apiKey: string) {
   });
 }
 
+const TEXT_MODELS_CASCADE = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] as const;
+
+async function generateTextWithCascade(apiKey: string, prompt: string): Promise<string> {
+  const ai = createClient(apiKey);
+  let lastErr: Error | null = null;
+  for (const model of TEXT_MODELS_CASCADE) {
+    try {
+      const resp = await ai.interactions.create({ model, input: prompt });
+      if (resp?.output_text) return resp.output_text;
+    } catch (err) {
+      lastErr = err as Error;
+      console.warn(`[StudioWave] ${model} indisponível (${lastErr.message.slice(0, 90)}), tentando próximo modelo...`);
+    }
+  }
+  throw lastErr || new Error('Nenhum modelo de texto Gemini respondeu.');
+}
+
 function extractJsonBlock<T>(text: string): T | null {
   if (!text) return null;
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -269,7 +286,6 @@ export async function generateAutoConcept(
   }
 
   try {
-    const ai = createClient(settings.geminiApiKey);
     const prompt = `Você é um produtor musical premiado e compositor profissional.
 Crie uma ideia ORIGINAL, surpreendente e emocionalmente cativante para uma música completa em ${preferredLanguage}.
 ${moodHint ? `Clima ou direção desejada: ${moodHint}.` : 'Escolha livremente um gênero brasileiro ou internacional marcante, podendo combinar até 2 ou 3 estilos com bom gosto.'}
@@ -290,13 +306,8 @@ Retorne APENAS um JSON válido neste formato exato:
   "negativePrompt": "sem autotune excessivo, sem voz metálica",
   "lyrics": "Letra completa e cantável com tags [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Solo Instrumental], [Ponte], [Refrão], [Final]"
 }`;
-
-    const resp = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: prompt,
-    });
-
-    const parsed = extractJsonBlock<AutoSongConcept>(resp.output_text || '');
+    const outputText = await generateTextWithCascade(settings.geminiApiKey, prompt);
+    const parsed = extractJsonBlock<AutoSongConcept>(outputText);
     if (parsed && parsed.title && parsed.lyrics) {
       return {
         title: parsed.title,
@@ -410,12 +421,8 @@ Retorne APENAS um JSON válido:
   "lyrics": "Letra completa usando tags estruturais [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Solo], [Ponte], [Refrão], [Outro]"
 }`;
 
-    const resp = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: instruction,
-    });
-
-    const parsed = extractJsonBlock<{ title: string; lyrics: string }>(resp.output_text || '');
+    const outputText = await generateTextWithCascade(settings.geminiApiKey, instruction);
+    const parsed = extractJsonBlock<{ title: string; lyrics: string }>(outputText);
     if (parsed?.lyrics) {
       return {
         title: parsed.title || 'Nova Composição',
@@ -486,12 +493,8 @@ Retorne APENAS um JSON válido com esta estrutura exata:
   ]
 }`;
 
-      const resp = await ai.interactions.create({
-        model: 'gemini-helium',
-        input: prompt,
-      });
-
-      const parsed = extractJsonBlock<SagaPlanResponse>(resp.output_text || '');
+      const outputText = await generateTextWithCascade(settings.geminiApiKey, prompt);
+      const parsed = extractJsonBlock<SagaPlanResponse>(outputText);
       if (parsed && Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
         return {
           sagaTitle: parsed.sagaTitle || 'Saga Musical Original',

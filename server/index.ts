@@ -212,7 +212,8 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
           durationSec: cappedDurationHint,
         },
         (stageLabel) => updateJob(jobId, { progress: 62, stageLabel }),
-        effectiveProvider === 'heartmula-v2' ? 'mirror' : 'official'
+        effectiveProvider === 'heartmula-v2' ? 'mirror' : 'official',
+        settings.hfToken
       );
       audioBuffer = hm.audioBuffer;
       audioFormat = hm.format;
@@ -478,6 +479,7 @@ app.put('/api/settings', (req, res) => {
   if (typeof body.autoCoverArt === 'boolean') clean.autoCoverArt = body.autoCoverArt;
   if (typeof body.autoAiSyncLyrics === 'boolean') clean.autoAiSyncLyrics = body.autoAiSyncLyrics;
   if (typeof body.geminiApiKey === 'string' && body.geminiApiKey.trim()) clean.geminiApiKey = body.geminiApiKey.trim();
+  if (typeof body.hfToken === 'string' && body.hfToken.trim()) clean.hfToken = body.hfToken.trim();
   if (typeof body.elevenLabsApiKey === 'string' && body.elevenLabsApiKey.trim())
     clean.elevenLabsApiKey = body.elevenLabsApiKey.trim();
   if (typeof body.sunoApiUrl === 'string') clean.sunoApiUrl = body.sunoApiUrl.trim();

@@ -25,8 +25,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const [provider, setProvider] = useState<EngineProvider>('gemini');
+  const [provider, setProvider] = useState<EngineProvider>('heartmula-v2');
   const [geminiKey, setGeminiKey] = useState('');
+  const [hfToken, setHfToken] = useState('');
   const [lyriaModel, setLyriaModel] = useState<LyriaModel>('lyria-4');
   const [preferredAudioFormat, setPreferredAudioFormat] = useState<AudioFormat>('mp3');
   const [autoCoverArt, setAutoCoverArt] = useState(true);
@@ -53,6 +54,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setSunoUrl(settings.sunoApiUrl || '');
       setCustomUrl(settings.customEndpointUrl || '');
       setGeminiKey('');
+      setHfToken('');
       setElevenLabsKey('');
       setSunoKey('');
       setCustomKey('');
@@ -103,6 +105,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         autoCoverArt,
         autoAiSyncLyrics,
         geminiApiKey: geminiKey.trim() || undefined,
+        hfToken: hfToken.trim() || undefined,
         elevenLabsApiKey: elevenLabsKey.trim() || undefined,
         sunoApiUrl: sunoUrl.trim(),
         sunoApiKey: sunoKey.trim() || undefined,
@@ -204,6 +207,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </div>
           </div>
+
+          {/* Free Hugging Face Token (Optional — boosts HeartMuLa ZeroGPU daily quota) */}
+          {(provider === 'heartmula' || provider === 'heartmula-v2') && (
+            <div className="rounded-2xl border border-emerald-500/25 bg-[#0D0D12] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-white">
+                  Token Grátis do Hugging Face (Opcional — aumenta muito sua cota no HeartMuLa)
+                </label>
+                <a
+                  href="https://huggingface.co/settings/tokens"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  Criar token grátis (sem cartão)
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <input
+                type="password"
+                value={hfToken}
+                onChange={(e) => setHfToken(e.target.value)}
+                placeholder={
+                  settings?.hasHfToken
+                    ? 'Token Hugging Face salvo (cole outro para substituir)'
+                    : 'hf_... (opcional, sem cartão de crédito)'
+                }
+                className="w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-emerald-500/50 focus:outline-none"
+              />
+            </div>
+          )}
 
           {/* Google Gemini Configuration */}
           <div className="rounded-2xl border border-amber-500/25 bg-[#0D0D12] p-4 space-y-4">

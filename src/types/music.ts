@@ -87,6 +87,7 @@ export interface PublicSettings {
   customEndpointUrl: string;
   hasGeminiKey: boolean;
   geminiKeyMasked: string;
+  hasHfToken: boolean;
   hasElevenLabsKey: boolean;
   hasSunoKey: boolean;
   hasCustomKey: boolean;
@@ -96,6 +97,7 @@ export interface PublicSettings {
 export interface UpdateSettingsPayload {
   provider?: EngineProvider;
   geminiApiKey?: string;
+  hfToken?: string;
   clearGeminiKey?: boolean;
   lyriaModel?: LyriaModel;
   preferredAudioFormat?: AudioFormat;
