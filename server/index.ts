@@ -20,7 +20,13 @@ import {
   toPublicSettings,
   updateTrack,
 } from './store.js';
-import { buildOptimizedMusicPrompt, DEFAULT_VOICE, estimateSyncedLyrics } from './promptBuilder.js';
+import {
+  buildOptimizedMusicPrompt,
+  DEFAULT_VOICE,
+  enforceMaxDurationLyrics,
+  estimateSyncedLyrics,
+  HARD_MAX_DURATION_SEC,
+} from './promptBuilder.js';
 import {
   extractWaveformFromAudioBuffer,
   generateStudioCoverSvg,
@@ -134,7 +140,21 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       instruments = ['Violão de Aço', 'Piano de Cauda', 'Baixo Elétrico', 'Bateria Acústica'];
     }
 
-    const cappedDurationHint = Math.max(30, Math.min(300, Number(payload.durationHint || 180)));
+    const cappedDurationHint = Math.max(
+      30,
+      Math.min(HARD_MAX_DURATION_SEC, Number(payload.durationHint || HARD_MAX_DURATION_SEC))
+    );
+
+    // Strictly trim/bar excess lyrics beyond the selected timer (max 5:00) so the audio engine NEVER blocks!
+    if (!instrumentalOnly && lyrics) {
+      const guarded = enforceMaxDurationLyrics(lyrics, cappedDurationHint);
+      if (guarded.wasTrimmed) {
+        lyrics = guarded.trimmedLyrics;
+        console.log(
+          `[StudioWave] Temporizador (${cappedDurationHint}s): barrou ${guarded.droppedLines} linha(s) excedente(s) da letra para evitar bloqueio do motor.`
+        );
+      }
+    }
 
     const technicalPrompt = buildOptimizedMusicPrompt({
       title,
@@ -697,10 +717,13 @@ app.post('/api/tracks/:id/extend', (req, res) => {
       let interactionId = source.interactionId;
       let modelUsed = source.modelUsed;
 
-      const combinedLyrics =
+      const rawCombinedLyrics =
         mode === 'extend' && extraLyrics
           ? `${source.lyrics}\n\n[Continuação]\n${extraLyrics}`
           : source.lyrics;
+      const combinedLyrics = source.instrumentalOnly
+        ? rawCombinedLyrics
+        : enforceMaxDurationLyrics(rawCombinedLyrics, HARD_MAX_DURATION_SEC).trimmedLyrics;
 
       const lyriaDirective =
         mode === 'extend'

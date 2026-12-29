@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AutoModeView } from './components/AutoModeView';
 import { CustomFormState, CustomModeView } from './components/CustomModeView';
+import { DurationTimerBar } from './components/DurationTimerBar';
 import { DurationTimerButton, formatTimerSeconds } from './components/DurationTimerButton';
 import { ExploreStylesView } from './components/ExploreStylesView';
 import { ExtendEditModal } from './components/ExtendEditModal';
@@ -564,8 +565,33 @@ export default function App() {
             </header>
 
             {/* Scrollable Creation Workspace */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 pb-28">
-              <div className="mx-auto max-w-3xl">
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 pb-28">
+              <div className="mx-auto max-w-3xl space-y-4">
+                {/* Always-Visible 5-Minute Max Timer & Auto Lyric Trimmer Bar */}
+                {activeNav !== 'explore' && (
+                  <DurationTimerBar
+                    maxDurationSec={maxDurationSec}
+                    onChangeDuration={(sec) => {
+                      const clamped = Math.max(30, Math.min(300, sec));
+                      setMaxDurationSec(clamped);
+                    }}
+                    enforcePlayerCap={enforcePlayerCap}
+                    onToggleEnforceCap={setEnforcePlayerCap}
+                    activeLyricsText={creationTab === 'custom' && !customForm.instrumentalOnly ? customForm.lyrics : ''}
+                    onApplyTrimNow={
+                      creationTab === 'custom'
+                        ? (trimmed) => {
+                            setCustomForm((prev) => ({ ...prev, lyrics: trimmed }));
+                            showToast(
+                              `Excesso barrado! Letra ajustada com segurança para caber em ${formatTimerSeconds(maxDurationSec)}.`,
+                              'emerald'
+                            );
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+
                 {activeNav === 'explore' ? (
                   <ExploreStylesView
                     onApplyRecipe={handleApplyExploreRecipe}

@@ -1,4 +1,5 @@
 import { AudioFormat, VoiceConfig } from './types.js';
+import { enforceMaxDurationLyrics, HARD_MAX_DURATION_SEC } from './promptBuilder.js';
 
 const GENRE_EN_MAP: Record<string, string> = {
   'Sertanejo Raiz': 'traditional Brazilian sertanejo raiz, acoustic country viola',
@@ -302,8 +303,11 @@ export async function generateMusicWithHeartMuLa(
   req: HeartMulaRequest,
   onProgress?: (label: string) => void
 ): Promise<HeartMulaResult> {
-  const styleTags = buildHeartMulaStyleTags(req);
-  const lyrics = normalizeLyricsForHeartMula(req.lyrics, req.instrumentalOnly);
+  const cappedDuration = Math.max(30, Math.min(HARD_MAX_DURATION_SEC, req.durationSec || HARD_MAX_DURATION_SEC));
+  const safeReq = { ...req, durationSec: cappedDuration };
+  const styleTags = buildHeartMulaStyleTags(safeReq);
+  const guarded = enforceMaxDurationLyrics(req.lyrics, cappedDuration);
+  const lyrics = normalizeLyricsForHeartMula(guarded.trimmedLyrics, req.instrumentalOnly);
 
   const attempts: Array<{
     name: string;
