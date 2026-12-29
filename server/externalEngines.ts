@@ -239,20 +239,27 @@ export async function generateWithColabAceStep(
     throw new Error('Configure o link do Google Colab nas Configurações antes de gerar.');
   }
 
-  const cappedDuration = Math.max(30, Math.min(300, Math.round(params.durationSec || 150)));
   const wantedFormat: AudioFormat = params.format || settings.preferredAudioFormat || 'mp3';
 
-  // Detect real GPU name from Colab /health (e.g. "NVIDIA L4 (22GB)")
+  // Detect real GPU name & hardware duration limit from Colab /health (L4 = 600s / 10 min, T4 = 300s / 5 min)
   let gpuLabel = 'GPU Colab';
+  let colabMaxSec = 300;
   try {
     const hRes = await fetch(`${base}/health`, { signal: AbortSignal.timeout(8_000) });
     if (hRes.ok) {
-      const hJson = (await hRes.json()) as { gpu?: string };
+      const hJson = (await hRes.json()) as { gpu?: string; maxDurationSec?: number };
       if (hJson?.gpu) gpuLabel = hJson.gpu;
+      if (typeof hJson?.maxDurationSec === 'number' && hJson.maxDurationSec >= 60) {
+        colabMaxSec = Math.min(600, hJson.maxDurationSec);
+      } else if (/L4|A100|H100/i.test(gpuLabel)) {
+        colabMaxSec = 600;
+      }
     }
   } catch {
-    // keep default label
+    // keep safe defaults
   }
+
+  const cappedDuration = Math.max(30, Math.min(colabMaxSec, Math.round(params.durationSec || 180)));
 
   const bodyJson = JSON.stringify({
     style: params.styleTags,
@@ -304,7 +311,7 @@ export async function generateWithColabAceStep(
         throw new Error(`Erro na ${gpuLabel} do Colab: ${st.error || 'Falha interna'}`);
       }
       if (st.status === 'completed') {
-        finalDuration = Math.min(300, st.duration || cappedDuration);
+        finalDuration = Math.min(colabMaxSec, st.duration || cappedDuration);
         break;
       }
     }
@@ -314,7 +321,7 @@ export async function generateWithColabAceStep(
     for (let attempt = 1; attempt <= 4; attempt++) {
       try {
         const r = await fetch(`${base}/jobs/${jobId}/audio`, {
-          signal: AbortSignal.timeout(90_000),
+          signal: AbortSignal.timeout(120_000),
         });
         if (r.ok) {
           audioRes = r;
@@ -346,7 +353,7 @@ export async function generateWithColabAceStep(
     return {
       audioBuffer,
       format: actualFormat,
-      estimatedDuration: Math.min(300, headerDur || finalDuration),
+      estimatedDuration: Math.min(colabMaxSec, headerDur || finalDuration),
       modelUsed: `${gpuLabel} • ACE-Step v1.5`,
     };
   }

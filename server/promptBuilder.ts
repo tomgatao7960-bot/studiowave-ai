@@ -54,7 +54,7 @@ export interface BuildPromptInput {
   durationHint?: number;
 }
 
-export const HARD_MAX_DURATION_SEC = 300; // 5 minutes strict ceiling
+export const HARD_MAX_DURATION_SEC = 600; // 10 minutes ceiling on NVIDIA L4 (auto-capped to 300s on T4/Lyria)
 
 export interface TrimmedLyricsGuardResult {
   trimmedLyrics: string;
@@ -64,22 +64,21 @@ export interface TrimmedLyricsGuardResult {
 }
 
 /**
- * Strictly limits any lyrics to fit within the chosen duration (hard-capped at 5:00 / 300s)
- * and bars the excess cleanly before sending to HeartMuLa / Lyria / external engines
- * so the audio engine NEVER rejects or blocks the song.
+ * Strictly limits any lyrics to fit within the chosen duration (up to 10:00 on L4, 5:00 on T4/Lyria)
+ * and bars the excess cleanly before sending to the audio engine.
  */
 export function enforceMaxDurationLyrics(
   rawLyrics: string,
   maxDurationSec = HARD_MAX_DURATION_SEC,
-  maxCharCeiling = 920
+  maxCharCeiling = 4600
 ): TrimmedLyricsGuardResult {
-  const maxSeconds = Math.max(30, Math.min(HARD_MAX_DURATION_SEC, Math.round(maxDurationSec || HARD_MAX_DURATION_SEC)));
+  const maxSeconds = Math.max(30, Math.min(HARD_MAX_DURATION_SEC, Math.round(maxDurationSec || 300)));
   if (!rawLyrics || !rawLyrics.trim()) {
     return { trimmedLyrics: '', wasTrimmed: false, droppedLines: 0, maxSeconds };
   }
 
-  const maxWords = Math.max(40, Math.min(Math.floor(maxCharCeiling / 5.2), Math.floor(maxSeconds * 1.65)));
-  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 6.5)));
+  const maxWords = Math.max(40, Math.min(Math.floor(maxCharCeiling / 5.0), Math.floor(maxSeconds * 1.85)));
+  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 8.2)));
 
   const lines = rawLyrics.split(/\r?\n/);
   const kept: string[] = [];

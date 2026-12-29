@@ -148,15 +148,20 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       instruments = ['Violão de Aço', 'Piano de Cauda', 'Baixo Elétrico', 'Bateria Acústica'];
     }
 
+    const engineMaxSec = effectiveProvider === 'colab-gpu' ? HARD_MAX_DURATION_SEC : 300;
     const cappedDurationHint = Math.max(
       30,
-      Math.min(HARD_MAX_DURATION_SEC, Number(payload.durationHint || HARD_MAX_DURATION_SEC))
+      Math.min(engineMaxSec, Number(payload.durationHint || 300))
     );
 
-    // Strictly trim/bar excess lyrics beyond the selected timer (max 5:00) so the audio engine NEVER blocks!
-    // Colab GPU (ACE-Step 1.5) & Lyria 4 handle longer 5-min lyrics (~2400 chars); free HeartMuLa handles <= 900 chars.
+    // Strictly trim/bar excess lyrics beyond the selected timer so the audio engine NEVER blocks!
+    // Colab GPU L4 supports up to 10:00 (~4600 chars); Lyria 4 up to 5:00 (~2400 chars); HeartMuLa <= 900 chars.
     const charCeiling =
-      effectiveProvider === 'colab-gpu' || effectiveProvider === 'gemini' ? 2400 : 900;
+      effectiveProvider === 'colab-gpu'
+        ? 4600
+        : effectiveProvider === 'gemini'
+        ? 2400
+        : 900;
     if (!instrumentalOnly && lyrics) {
       const guarded = enforceMaxDurationLyrics(lyrics, cappedDurationHint, charCeiling);
       if (guarded.wasTrimmed) {
@@ -704,7 +709,7 @@ app.post('/api/story/generate-saga', (req, res) => {
         instruments,
         voice,
         negativePrompt,
-        durationHint: Math.max(30, Math.min(300, Number(durationHint || 180))),
+        durationHint: Math.max(30, Math.min(HARD_MAX_DURATION_SEC, Number(durationHint || 300))),
       });
     }
   })();

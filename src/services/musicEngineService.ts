@@ -162,7 +162,7 @@ export const musicEngineService = {
       body: JSON.stringify({
         ...payload,
         durationHint: payload.durationHint
-          ? Math.max(30, Math.min(300, payload.durationHint))
+          ? Math.max(30, Math.min(600, payload.durationHint))
           : 300,
       }),
     });
@@ -184,7 +184,7 @@ export const musicEngineService = {
       body: JSON.stringify({
         ...payload,
         durationHint: payload.durationHint
-          ? Math.max(30, Math.min(300, payload.durationHint))
+          ? Math.max(30, Math.min(600, payload.durationHint))
           : 300,
       }),
     });

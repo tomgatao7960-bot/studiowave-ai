@@ -29,7 +29,7 @@ export function useAudioPlayer(tracks: Track[], maxPlaySeconds?: number) {
     audioRef.current = audio;
 
     const onTimeUpdate = () => {
-      const limit = maxPlayRef.current ? Math.min(300, maxPlayRef.current) : 300;
+      const limit = maxPlayRef.current ? Math.min(600, maxPlayRef.current) : 600;
       if (audio.currentTime >= limit) {
         audio.pause();
         audio.currentTime = limit;
@@ -40,7 +40,7 @@ export function useAudioPlayer(tracks: Track[], maxPlaySeconds?: number) {
     };
     const onLoadedMetadata = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        const limit = maxPlayRef.current ? Math.min(300, maxPlayRef.current) : 300;
+        const limit = maxPlayRef.current ? Math.min(600, maxPlayRef.current) : 600;
         setDuration(Math.min(audio.duration, limit));
       }
     };

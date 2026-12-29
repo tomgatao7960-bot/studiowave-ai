@@ -150,7 +150,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
                 }`}
               >
                 <Music className="h-3.5 w-3.5" />
-                Faixa Única (até 5 min)
+                Faixa Única (até 10 min na L4)
               </button>
               <button
                 type="button"
@@ -170,7 +170,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
           <p className="text-xs leading-relaxed text-zinc-300">
             {storyMode === 'single'
               ? 'Conte uma história real, memória de família, conto infantil ou aventura. O StudioWave transforma seu enredo em uma música narrativa completa preservando personagens, viradas e emoção.'
-              : 'Transforme uma história maior em um álbum musical de 2 a 4 capítulos sequenciais — mantendo o mesmo DNA Musical (mesma voz, instrumentos e clima) do começo ao grande final.'}
+              : 'Transforme uma história maior em um álbum musical de 2 a 10 capítulos sequenciais (até ~50+ minutos contínuos!) — mantendo o mesmo DNA Musical (mesma voz, instrumentos e clima) do começo ao grande final.'}
           </p>
         </div>
       </div>
@@ -224,14 +224,14 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
               Tom Narrativo da História
             </span>
             {storyMode === 'saga' && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs text-zinc-400">Capítulos:</span>
-                {[2, 3, 4].map((n) => (
+                {[2, 3, 4, 5, 6, 8, 10].map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setChapterCount(n)}
-                    className={`h-7 w-7 rounded-lg text-xs font-bold transition-all ${
+                    className={`h-7 min-w-[28px] px-1.5 rounded-lg text-xs font-bold transition-all ${
                       chapterCount === n
                         ? 'bg-violet-500 text-white shadow-sm shadow-violet-500/40'
                         : 'bg-[#0D0D12] border border-white/10 text-zinc-400 hover:text-white'

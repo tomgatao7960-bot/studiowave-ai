@@ -1,4 +1,4 @@
-export const HARD_MAX_SECONDS = 300; // 5 minutes strict ceiling
+export const HARD_MAX_SECONDS = 600; // 10 minutes ceiling on NVIDIA L4 (auto-clamped to 300s on T4/Lyria)
 
 export interface LyricTrimResult {
   trimmedLyrics: string;
@@ -19,13 +19,16 @@ export function formatMinSec(seconds: number): string {
 
 /**
  * Estimates sung duration and cleanly trims excess lyrics beyond the selected timer
- * (hard-capped at 5:00 / 300s) so music engines NEVER block or reject long lyrics.
+ * (up to 10:00 / 600s on Colab L4, or 5:00 / 300s on T4/Lyria) so music engines NEVER block.
  */
-export function guardLyricsForDuration(rawLyrics: string, maxDurationSec: number): LyricTrimResult {
-  const maxSeconds = Math.max(30, Math.min(HARD_MAX_SECONDS, Math.round(maxDurationSec || HARD_MAX_SECONDS)));
-  // Safe engine-tested budget (<= 920 chars guarantees HeartMuLa & ZeroGPU NEVER reject or block)
-  const maxChars = Math.min(920, Math.max(320, Math.floor(maxSeconds * 6.5)));
-  const maxWords = Math.max(40, Math.min(Math.floor(maxChars / 5.2), Math.floor(maxSeconds * 1.65)));
+export function guardLyricsForDuration(
+  rawLyrics: string,
+  maxDurationSec: number,
+  maxCharCeiling = 4600
+): LyricTrimResult {
+  const maxSeconds = Math.max(30, Math.min(HARD_MAX_SECONDS, Math.round(maxDurationSec || 300)));
+  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 8.2)));
+  const maxWords = Math.max(40, Math.min(Math.floor(maxChars / 5.0), Math.floor(maxSeconds * 1.85)));
 
   const lines = (rawLyrics || '').split(/\r?\n/);
   let totalWords = 0;

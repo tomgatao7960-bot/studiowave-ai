@@ -16,8 +16,9 @@ const PRESETS = [
   { sec: 60, label: '1:00' },
   { sec: 120, label: '2:00' },
   { sec: 180, label: '3:00' },
-  { sec: 240, label: '4:00' },
-  { sec: 300, label: '5:00 Máx' },
+  { sec: 300, label: '5:00' },
+  { sec: 480, label: '8:00' },
+  { sec: 600, label: '10:00 L4' },
 ];
 
 export const DurationTimerBar: React.FC<DurationTimerBarProps> = ({
@@ -49,7 +50,7 @@ export const DurationTimerBar: React.FC<DurationTimerBarProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-zinc-400">
-              Trava automática até <strong>5:00</strong> — barra excesso de letra para o motor não bloquear
+              Até <strong>10:00 na L4</strong> (auto-trava em 5:00 na T4/Lyria) — barra excesso de letra sem bloquear
             </p>
           </div>
         </div>
@@ -90,7 +91,7 @@ export const DurationTimerBar: React.FC<DurationTimerBarProps> = ({
             className="studio-slider w-full"
           />
           <span className="font-mono-code text-[10px] font-bold text-amber-400 shrink-0">
-            5:00
+            10:00
           </span>
         </div>
 
@@ -104,7 +105,7 @@ export const DurationTimerBar: React.FC<DurationTimerBarProps> = ({
           }`}
         >
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          {enforcePlayerCap ? 'Corte + Trava 5 min ATIVOS' : 'Ativar trava no player'}
+          {enforcePlayerCap ? `Corte + Trava ${formatMinSec(safeSec)} ATIVOS` : 'Ativar trava no player'}
         </button>
       </div>
 

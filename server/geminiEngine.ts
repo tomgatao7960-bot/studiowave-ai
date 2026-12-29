@@ -460,7 +460,7 @@ export async function planStorySaga(
     voice: VoiceConfig;
   }
 ): Promise<SagaPlanResponse> {
-  const count = Math.max(2, Math.min(4, params.chapterCount || 3));
+  const count = Math.max(2, Math.min(10, params.chapterCount || 3));
   const genres = params.genres.length ? params.genres : ['MPB', 'Trilha Sonora Épica/Orquestral'];
   const instruments = params.instruments.length
     ? params.instruments
@@ -539,7 +539,12 @@ Retorne APENAS um JSON válido com esta estrutura exata:
   ];
 
   const chapters: SagaChapterPlan[] = Array.from({ length: count }, (_, idx) => {
-    const tpl = idx === count - 1 ? arcTemplates[3] : arcTemplates[idx];
+    const tpl =
+      idx === 0
+        ? arcTemplates[0]
+        : idx === count - 1
+        ? arcTemplates[3]
+        : arcTemplates[1 + ((idx - 1) % 2)];
     return {
       chapterNumber: idx + 1,
       title: `Cap. ${idx + 1} — ${tpl.label}`,

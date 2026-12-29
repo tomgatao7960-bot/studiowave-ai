@@ -116,7 +116,7 @@ export default function App() {
     negativePrompt: 'sem autotune excessivo, sem voz metálica',
   });
 
-  const player = useAudioPlayer(tracks, enforcePlayerCap ? maxDurationSec : 300);
+  const player = useAudioPlayer(tracks, enforcePlayerCap ? maxDurationSec : 600);
 
   const refreshData = useCallback(async () => {
     try {
@@ -460,7 +460,7 @@ export default function App() {
           <DurationTimerButton
             maxDurationSec={maxDurationSec}
             onChange={(sec) => {
-              const clamped = Math.max(30, Math.min(300, sec));
+              const clamped = Math.max(30, Math.min(600, sec));
               setMaxDurationSec(clamped);
               showToast(`Temporizador ajustado: música de no máximo ${formatTimerSeconds(clamped)}.`, 'amber');
             }}
@@ -563,7 +563,7 @@ export default function App() {
                 <DurationTimerButton
                   maxDurationSec={maxDurationSec}
                   onChange={(sec) => {
-                    const clamped = Math.max(30, Math.min(300, sec));
+                    const clamped = Math.max(30, Math.min(600, sec));
                     setMaxDurationSec(clamped);
                     showToast(`Temporizador ajustado: música de no máximo ${formatTimerSeconds(clamped)}.`, 'amber');
                   }}
@@ -605,7 +605,7 @@ export default function App() {
                   <DurationTimerBar
                     maxDurationSec={maxDurationSec}
                     onChangeDuration={(sec) => {
-                      const clamped = Math.max(30, Math.min(300, sec));
+                      const clamped = Math.max(30, Math.min(600, sec));
                       setMaxDurationSec(clamped);
                     }}
                     enforcePlayerCap={enforcePlayerCap}

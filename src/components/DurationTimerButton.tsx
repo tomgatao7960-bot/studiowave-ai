@@ -11,15 +11,15 @@ interface DurationTimerButtonProps {
 }
 
 const PRESETS = [
-  { sec: 60, label: '1:00', desc: 'Curta' },
   { sec: 120, label: '2:00', desc: 'Padrão' },
   { sec: 180, label: '3:00', desc: 'Completa' },
-  { sec: 240, label: '4:00', desc: 'Longa' },
-  { sec: 300, label: '5:00', desc: 'Máximo' },
+  { sec: 300, label: '5:00', desc: 'T4/Lyria' },
+  { sec: 480, label: '8:00', desc: 'Longa L4' },
+  { sec: 600, label: '10:00', desc: 'Máx L4' },
 ];
 
 export function formatTimerSeconds(sec: number): string {
-  const clamped = Math.max(30, Math.min(300, Math.round(sec)));
+  const clamped = Math.max(30, Math.min(600, Math.round(sec)));
   const m = Math.floor(clamped / 60);
   const s = clamped % 60;
   return `${m}:${s.toString().padStart(2, '0')}`;
@@ -45,14 +45,14 @@ export const DurationTimerButton: React.FC<DurationTimerButtonProps> = ({
     return () => document.removeEventListener('mousedown', onOutside);
   }, [open]);
 
-  const safeSec = Math.max(30, Math.min(300, maxDurationSec));
+  const safeSec = Math.max(30, Math.min(600, maxDurationSec));
 
   return (
     <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title="Temporizador de duração máxima da música (nunca ultrapassa 5 minutos)"
+        title="Temporizador de duração máxima da música (até 10:00 na GPU L4)"
         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
           open
             ? 'border-amber-400 bg-amber-500/20 text-amber-200 shadow-sm shadow-amber-500/20'
@@ -72,7 +72,7 @@ export const DurationTimerButton: React.FC<DurationTimerButtonProps> = ({
                 Temporizador da Música
               </div>
               <p className="mt-0.5 text-[11px] text-zinc-400">
-                Limite máximo fixado em <strong className="text-amber-300">5:00 min</strong>.
+                Até <strong className="text-amber-300">10:00 na L4</strong> (5:00 na T4/Lyria).
               </p>
             </div>
             <span className="rounded-lg bg-amber-500/20 border border-amber-500/35 px-2 py-0.5 font-mono-code text-xs font-bold text-amber-200">
@@ -106,27 +106,27 @@ export const DurationTimerButton: React.FC<DurationTimerButtonProps> = ({
             })}
           </div>
 
-          {/* Fine Slider (0:30 to 5:00 Hard Cap) */}
+          {/* Fine Slider (0:30 to 10:00 L4 Cap) */}
           <div className="space-y-1.5 rounded-xl bg-[#0D0D12] p-3 border border-white/[0.06]">
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-zinc-400">Ajuste fino</span>
               <span className="font-mono-code font-semibold text-amber-300">
-                {formatTimerSeconds(safeSec)} / 5:00
+                {formatTimerSeconds(safeSec)} / 10:00
               </span>
             </div>
             <input
               type="range"
               min={30}
-              max={300}
+              max={600}
               step={15}
               value={safeSec}
-              onChange={(e) => onChange(Math.min(300, Number(e.target.value)))}
+              onChange={(e) => onChange(Math.min(600, Number(e.target.value)))}
               className="studio-slider w-full"
             />
             <div className="flex justify-between text-[10px] text-zinc-500">
               <span>0:30</span>
-              <span>2:30</span>
-              <span className="text-amber-400 font-semibold">5:00 (Teto)</span>
+              <span>5:00</span>
+              <span className="text-amber-400 font-semibold">10:00 (L4)</span>
             </div>
           </div>
 
