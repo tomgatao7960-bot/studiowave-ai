@@ -298,11 +298,29 @@ export async function generateWithColabAceStep(
     }
 
     onProgress?.('Baixando master 48 kHz pronto do Colab...', 86);
-    const audioRes = await fetch(`${base}/jobs/${jobId}/audio`, {
-      signal: AbortSignal.timeout(90_000),
-    });
-    if (!audioRes.ok) {
-      throw new Error(`Falha ao baixar áudio do Colab (HTTP ${audioRes.status}).`);
+    let audioRes: Response | null = null;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        const r = await fetch(`${base}/jobs/${jobId}/audio`, {
+          signal: AbortSignal.timeout(90_000),
+        });
+        if (r.ok) {
+          audioRes = r;
+          break;
+        }
+        if (attempt < 4 && (r.status === 530 || r.status === 502 || r.status === 503 || r.status === 524)) {
+          onProgress?.(`Reconectando ao túnel Colab para baixar áudio (tentativa ${attempt + 1}/4)...`, 88);
+          await new Promise((res) => setTimeout(res, 2500));
+          continue;
+        }
+        throw new Error(`Falha ao baixar áudio do Colab (HTTP ${r.status}).`);
+      } catch (dlErr) {
+        if (attempt >= 4) throw dlErr;
+        await new Promise((res) => setTimeout(res, 2500));
+      }
+    }
+    if (!audioRes) {
+      throw new Error('Falha ao baixar áudio do Colab após 4 tentativas.');
     }
 
     const contentType = audioRes.headers.get('content-type') || '';
