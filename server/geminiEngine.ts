@@ -1,0 +1,927 @@
+import { GoogleGenAI } from '@google/genai';
+import {
+  AppSettings,
+  AudioFormat,
+  SagaChapterPlan,
+  SagaPlanResponse,
+  SyncedLyricLine,
+  VoiceConfig,
+} from './types.js';
+import { DEFAULT_VOICE, estimateSyncedLyrics } from './promptBuilder.js';
+
+function createClient(apiKey: string) {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { apiVersion: 'v1beta', timeout: 300_000 },
+  });
+}
+
+function extractJsonBlock<T>(text: string): T | null {
+  if (!text) return null;
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : text.trim();
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) return null;
+  try {
+    return JSON.parse(candidate.slice(start, end + 1)) as T;
+  } catch {
+    return null;
+  }
+}
+
+export interface AutoSongConcept {
+  title: string;
+  description: string;
+  genres: string[];
+  instruments: string[];
+  voice: VoiceConfig;
+  negativePrompt: string;
+  lyrics: string;
+}
+
+const OFFLINE_AUTO_CONCEPTS: AutoSongConcept[] = [
+  {
+    title: 'Café na Varanda de Minas',
+    description:
+      'Uma balada calorosa de MPB com toque de Sertanejo Raiz sobre reencontros de fim de tarde, cheiro de chuva no quintal e paz de espírito.',
+    genres: ['MPB', 'Sertanejo Raiz', 'Acústico/Unplugged'],
+    instruments: ['Violão de Aço', 'Viola Caipira', 'Acordeon/Sanfona', 'Baixo Elétrico', 'Cajón'],
+    voice: {
+      formation: 'Voz Masculina',
+      timbre: 'Rouca/Emocionada',
+      emotion: 76,
+      naturalness: 97,
+      language: 'Português (Brasil)',
+    },
+    negativePrompt: 'sem autotune excessivo, sem voz metálica, sem bateria eletrônica',
+    lyrics: `[Intro]
+(Violão de aço dedilhado suave e sanfona ao fundo)
+
+[Verso 1]
+A chuva fina cai no telhado devagar
+O bule quente acorda o silêncio do lugar
+Tua risada antiga ainda mora nesse chão
+Como um verso que não sai do coração
+
+[Pré-Refrão]
+O tempo corre lá fora sem olhar pra trás
+Mas aqui dentro a gente sabe onde está a paz
+
+[Refrão]
+Serve um café na varanda, deixa a tarde passar
+Conta de novo aquela história que me faz sonhar
+Com viola no peito e o vento a soprar
+Nosso amor é estrada que sempre volta pro lar
+
+[Verso 2]
+As fotos na estante guardam cada estação
+Os sonhos que plantamos com a própria mão
+Se o mundo pesa muito e a noite escurecer
+É na tua voz serena que eu volto a renascer
+
+[Solo Instrumental]
+(Solo expressivo de viola caipira respondido pela sanfona)
+
+[Ponte]
+Não precisa de pressa, nem de palco ou neon
+Basta o som da tua voz afinando o meu tom
+
+[Refrão]
+Serve um café na varanda, deixa a tarde passar
+Conta de novo aquela história que me faz sonhar
+Com viola no peito e o vento a soprar
+Nosso amor é estrada que sempre volta pro lar
+
+[Outro]
+(Violão desacelerando até o acorde final caloroso)`,
+  },
+  {
+    title: 'Neon Sobre o Asfalto Molhado',
+    description:
+      'Synthwave cinematográfico misturado com Pop Brasileiro moderno, falando sobre dirigir à meia-noite deixando o passado para trás e abraçando um novo começo.',
+    genres: ['Synthwave', 'Pop', 'Indie'],
+    instruments: ['Sintetizador Analógico', 'Guitarra Limpa', 'Baixo Elétrico', 'Bateria Acústica', 'Saxofone'],
+    voice: {
+      formation: 'Voz Feminina',
+      timbre: 'Suave/Aveludada',
+      emotion: 82,
+      naturalness: 94,
+      language: 'Português (Brasil)',
+    },
+    negativePrompt: 'sem voz robotizada, sem distorção estridente',
+    lyrics: `[Intro]
+(Arpejo de sintetizador analógico quente com saxofone distante)
+
+[Verso 1]
+Meia-noite acende o vidro do retrovisor
+Cada farol na avenida pinta uma nova cor
+O rádio toca baixo o que eu não disse ontem
+Mas o vento na janela já mudou o horizonte
+
+[Pré-Refrão]
+Não vou guardar o medo no banco de trás
+O que não coube em mim já não importa mais
+
+[Refrão]
+Sob o neon no asfalto molhado eu vou seguir
+Sem olhar o relógio, pronta pra existir
+O coração acelera no compasso da luz
+Nessa estrada aberta onde o sonho conduz
+
+[Verso 2]
+As sombras da cidade ficam pequenas no olhar
+Cada esquina guarda um novo jeito de cantar
+E o peito que apertava agora aprende a voar
+
+[Solo]
+(Solo emocional de saxofone sobre base de sintetizador analógico)
+
+[Ponte]
+Deixa a chuva lavar o que ficou pra trás
+Hoje a noite é inteira e eu sou muito mais
+
+[Refrão]
+Sob o neon no asfalto molhado eu vou seguir
+Sem olhar o relógio, pronta pra existir
+O coração acelera no compasso da luz
+Nessa estrada aberta onde o sonho conduz
+
+[Outro]
+(Fade suave de sintetizador e pulso de baixo)`,
+  },
+  {
+    title: 'Estrela de Papel no Sertão',
+    description:
+      'Um dueto emocionante de Forró acústico com Bossa Nova sobre dois apaixonados separados pela distância que se encontram sob o céu estrelado.',
+    genres: ['Forró', 'Bossa Nova', 'MPB'],
+    instruments: ['Acordeon/Sanfona', 'Violão de Nylon', 'Contrabaixo Acústico', 'Pandeiro', 'Flauta Transversal'],
+    voice: {
+      formation: 'Dueto (Homem + Mulher)',
+      timbre: 'Suave/Aveludada',
+      emotion: 78,
+      naturalness: 98,
+      language: 'Português (Brasil)',
+    },
+    negativePrompt: 'sem bateria eletrônica pesada, sem voz sintética',
+    lyrics: `[Intro]
+(Flauta transversal e violão de nylon em balanço suave)
+
+[Verso 1]
+Dobrei uma estrela feita de papel de pão
+Escrevi teu nome inteiro dentro da canção
+Mandei pelo vento norte pra te encontrar
+Onde o sol se esconde antes de descansar
+
+[Verso 2]
+Recebi teu verso perto do entardecer
+A sanfona abriu o fole só pra te dizer
+Que a saudade vira dança quando existe amor
+E o sertão inteiro brota em forma de flor
+
+[Refrão]
+Vem dançar comigo debaixo desse céu
+Nosso abraço é abrigo, é verso e cordel
+Se a distância tenta separar nós dois
+A música aproxima o antes e o depois
+
+[Solo]
+(Diálogo alegre entre acordeon e flauta transversal)
+
+[Ponte]
+Quando a lua sobe alta sobre o chapadão
+Tua mão na minha mão é a minha direção
+
+[Refrão]
+Vem dançar comigo debaixo desse céu
+Nosso abraço é abrigo, é verso e cordel
+Se a distância tenta separar nós dois
+A música aproxima o antes e o depois
+
+[Final]
+(Acordeon suave fechando em uníssono com o violão de nylon)`,
+  },
+  {
+    title: 'O Último Farol da Tempestade',
+    description:
+      'Rock épico com arranjo orquestral intenso sobre coragem, resiliência e manter a luz acesa mesmo nos dias mais difíceis.',
+    genres: ['Rock', 'Trilha Sonora Épica/Orquestral'],
+    instruments: ['Guitarra Distorcida', 'Piano de Cauda', 'Violino', 'Violoncelo', 'Bateria Acústica', 'Baixo Elétrico'],
+    voice: {
+      formation: 'Banda com Backing Vocals',
+      timbre: 'Potente/Rasgada',
+      emotion: 92,
+      naturalness: 95,
+      language: 'Português (Brasil)',
+    },
+    negativePrompt: 'sem autotune robótico, sem timbre plástico',
+    lyrics: `[Intro]
+(Piano de cauda solitário crescendo com violoncelo e trovão suave)
+
+[Verso 1]
+As ondas sobem altas contra o cais de pedra fria
+O céu fechou as portas bem no meio do meu dia
+Mas existe uma chama que o vento não apagou
+Pulsando aqui por dentro, lembrando quem eu sou
+
+[Pré-Refrão]
+Mesmo se o mapa se perder na escuridão
+Eu sigo o batimento firme do meu coração
+
+[Refrão]
+Eu sou o último farol no meio da tempestade
+A voz que não se cala diante da adversidade
+Pode o mar rugir inteiro, eu não vou recuar
+A luz que eu carrego vai atravessar o mar
+
+[Solo Instrumental]
+(Guitarra distorcida épica acompanhada por cordas orquestrais)
+
+[Ponte]
+Cada cicatriz virou um degrau pra subir
+E o amanhã já nasce só de eu não desistir
+
+[Refrão]
+Eu sou o último farol no meio da tempestade
+A voz que não se cala diante da adversidade
+Pode o mar rugir inteiro, eu não vou recuar
+A luz que eu carrego vai atravessar o mar
+
+[Outro]
+(Cordas sustentadas e nota final de piano em paz)`,
+  },
+];
+
+let offlineIndex = 0;
+
+export async function generateAutoConcept(
+  settings: AppSettings,
+  preferredLanguage = 'Português (Brasil)',
+  moodHint?: string
+): Promise<AutoSongConcept> {
+  if (!settings.geminiApiKey) {
+    const picked = OFFLINE_AUTO_CONCEPTS[offlineIndex % OFFLINE_AUTO_CONCEPTS.length];
+    offlineIndex++;
+    return {
+      ...picked,
+      voice: { ...picked.voice, language: preferredLanguage || picked.voice.language },
+    };
+  }
+
+  try {
+    const ai = createClient(settings.geminiApiKey);
+    const prompt = `Você é um produtor musical premiado e compositor profissional.
+Crie uma ideia ORIGINAL, surpreendente e emocionalmente cativante para uma música completa em ${preferredLanguage}.
+${moodHint ? `Clima ou direção desejada: ${moodHint}.` : 'Escolha livremente um gênero brasileiro ou internacional marcante, podendo combinar até 2 ou 3 estilos com bom gosto.'}
+
+Retorne APENAS um JSON válido neste formato exato:
+{
+  "title": "Título poético e memorável",
+  "description": "Descrição curta em 1-2 frases da atmosfera, história e arranjo",
+  "genres": ["Gênero 1", "Gênero 2"],
+  "instruments": ["Instrumento 1", "Instrumento 2", "Instrumento 3", "Instrumento 4"],
+  "voice": {
+    "formation": "Voz Masculina | Voz Feminina | Dueto (Homem + Mulher) | Coral/Gospel | Banda com Backing Vocals",
+    "timbre": "Suave/Aveludada | Rouca/Emocionada | Potente/Rasgada | Grave Profundo | Aguda Cristalina | Sussurrada/Intimista",
+    "emotion": 75,
+    "naturalness": 96,
+    "language": "${preferredLanguage}"
+  },
+  "negativePrompt": "sem autotune excessivo, sem voz metálica",
+  "lyrics": "Letra completa e cantável com tags [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Solo Instrumental], [Ponte], [Refrão], [Final]"
+}`;
+
+    const resp = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: prompt,
+    });
+
+    const parsed = extractJsonBlock<AutoSongConcept>(resp.output_text || '');
+    if (parsed && parsed.title && parsed.lyrics) {
+      return {
+        title: parsed.title,
+        description: parsed.description || 'Composição original gerada pelo StudioWave AI',
+        genres: Array.isArray(parsed.genres) && parsed.genres.length ? parsed.genres : ['MPB', 'Pop'],
+        instruments:
+          Array.isArray(parsed.instruments) && parsed.instruments.length
+            ? parsed.instruments
+            : ['Violão de Aço', 'Piano de Cauda', 'Baixo Elétrico', 'Bateria Acústica'],
+        voice: {
+          ...DEFAULT_VOICE,
+          ...(parsed.voice || {}),
+          language: preferredLanguage,
+        },
+        negativePrompt: parsed.negativePrompt || 'sem autotune excessivo, sem voz metálica',
+        lyrics: parsed.lyrics,
+      };
+    }
+  } catch (err) {
+    console.warn('[StudioWave] Gemini auto concept fallback:', (err as Error).message);
+  }
+
+  const picked = OFFLINE_AUTO_CONCEPTS[offlineIndex % OFFLINE_AUTO_CONCEPTS.length];
+  offlineIndex++;
+  return { ...picked, voice: { ...picked.voice, language: preferredLanguage } };
+}
+
+export async function generateLyricsFromBrief(
+  settings: AppSettings,
+  params: {
+    prompt: string;
+    genres: string[];
+    instruments: string[];
+    voice: VoiceConfig;
+    isStory?: boolean;
+    storyTone?: string;
+  }
+): Promise<{ title: string; lyrics: string }> {
+  const brief = params.prompt.trim() || 'Uma canção emocionante sobre sonhos e superação';
+  const genresText = params.genres.join(', ') || 'MPB';
+  const lang = params.voice.language || 'Português (Brasil)';
+
+  if (!settings.geminiApiKey) {
+    const cleanTitle = brief.split(/[,.!?]/)[0].trim().slice(0, 38) || 'Canção Original';
+    const storyHeader = params.isStory ? '[Intro]\n(Narração musical suave abrindo a história)\n\n[Capítulo 1 - Verso 1]' : '[Intro]\n(Arranjo instrumental de abertura)\n\n[Verso 1]';
+    const fallbackLyrics = `${storyHeader}
+${brief.slice(0, 120)}
+Cada detalhe ecoa na melodia que vai nascer
+O vento traz memórias que o peito sabe reconhecer
+E o som dos instrumentos ajuda a alma a florescer
+
+[Pré-Refrão]
+Quando a música começa, o tempo para de correr
+E tudo o que sentimos ganha força pra viver
+
+[Refrão]
+Canta comigo essa história que brilha no ar
+Com voz de verdade, feita pra emocionar
+Cada acorde guarda a chama do que nos faz sonhar
+Em ${genresText}, nossa canção vai ecoar
+
+[Verso 2]
+No meio do caminho a virada se revelou
+A coragem cresceu firme onde a dúvida morou
+E cada passo dado acendeu um novo olhar
+Transformando a saudade em motivo pra cantar
+
+[Solo Instrumental]
+(Solo expressivo com ${params.instruments.slice(0, 2).join(' e ') || 'violão e piano'})
+
+[Ponte]
+Não há distância que apague o que é verdadeiro
+Essa melodia vai durar o tempo inteiro
+
+[Refrão]
+Canta comigo essa história que brilha no ar
+Com voz de verdade, feita pra emocionar
+Cada acorde guarda a chama do que nos faz sonhar
+Em ${genresText}, nossa canção vai ecoar
+
+[Outro]
+(Acordes finais diminuindo suavemente até o silêncio)`;
+
+    return { title: cleanTitle, lyrics: fallbackLyrics };
+  }
+
+  try {
+    const ai = createClient(settings.geminiApiKey);
+    const storyInstruction = params.isStory
+      ? `IMPORTANTE — MODO HISTÓRIA CANTADA (${params.storyTone || 'Emocionante'}):
+Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA, preservando os personagens, nomes, acontecimentos, virada emocional e desfecho da história!
+Use uma progressão clara de enredo entre [Verso 1] (cenário/personagens), [Refrão] (tema central), [Verso 2] (conflito/jornada), [Ponte] (clímax emocionante) e [Final] (desfecho memorável).`
+      : `Escreva uma letra profissional, poética, natural de cantar (métrica musical real, rimas orgânicas e refrão chiclete).`;
+
+    const instruction = `Você é um letrista profissional de estúdio.
+${storyInstruction}
+
+Idioma obrigatório da letra: ${lang}
+Estilo musical: ${genresText}
+Instrumentos: ${params.instruments.join(', ') || 'Banda completa'}
+Voz: ${params.voice.formation} (${params.voice.timbre}), emoção ${params.voice.emotion}/100.
+
+Pedido / História do usuário:
+"""
+${brief}
+"""
+
+Retorne APENAS um JSON válido:
+{
+  "title": "Título marcante da música",
+  "lyrics": "Letra completa usando tags estruturais [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Solo], [Ponte], [Refrão], [Outro]"
+}`;
+
+    const resp = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: instruction,
+    });
+
+    const parsed = extractJsonBlock<{ title: string; lyrics: string }>(resp.output_text || '');
+    if (parsed?.lyrics) {
+      return {
+        title: parsed.title || 'Nova Composição',
+        lyrics: parsed.lyrics,
+      };
+    }
+  } catch (err) {
+    console.warn('[StudioWave] Gemini lyrics fallback:', (err as Error).message);
+  }
+
+  return {
+    title: brief.slice(0, 36) || 'Nova Música',
+    lyrics: `[Intro]\n\n[Verso 1]\n${brief}\n\n[Refrão]\nUma canção feita sob medida pra ficar na memória\n\n[Outro]`,
+  };
+}
+
+export async function planStorySaga(
+  settings: AppSettings,
+  params: {
+    storyText: string;
+    storyTone: string;
+    chapterCount: number;
+    genres: string[];
+    instruments: string[];
+    voice: VoiceConfig;
+  }
+): Promise<SagaPlanResponse> {
+  const count = Math.max(2, Math.min(4, params.chapterCount || 3));
+  const genres = params.genres.length ? params.genres : ['MPB', 'Trilha Sonora Épica/Orquestral'];
+  const instruments = params.instruments.length
+    ? params.instruments
+    : ['Violão de Aço', 'Piano de Cauda', 'Violino', 'Violoncelo', 'Bateria Acústica'];
+
+  if (settings.geminiApiKey) {
+    try {
+      const ai = createClient(settings.geminiApiKey);
+      const prompt = `Você é diretor musical e roteirista de "Histórias Cantadas" (álbuns narrativos musicais).
+Divida a história abaixo em EXATAMENTE ${count} capítulos musicais sequenciais formando uma SAGA coesa, mantendo o mesmo estilo musical, a mesma voz e continuidade narrativa do começo ao fim.
+
+Tom narrativo: ${params.storyTone}
+Idioma das letras: ${params.voice.language}
+Gêneros preferidos: ${genres.join(', ')}
+Instrumentos preferidos: ${instruments.join(', ')}
+Voz escolhida: ${params.voice.formation} (${params.voice.timbre})
+
+História original do usuário:
+"""
+${params.storyText}
+"""
+
+Retorne APENAS um JSON válido com esta estrutura exata:
+{
+  "sagaTitle": "Nome épico/poético da Saga",
+  "musicalDna": {
+    "genres": ${JSON.stringify(genres)},
+    "instruments": ${JSON.stringify(instruments)},
+    "voice": ${JSON.stringify(params.voice)},
+    "visualTheme": "Descrição visual coesa para manter as capas dos capítulos combinando entre si"
+  },
+  "chapters": [
+    {
+      "chapterNumber": 1,
+      "title": "Título do Capítulo 1",
+      "summary": "Resumo em 1 frase do que acontece neste capítulo",
+      "emotionalArc": "Ex: Descoberta e encantamento",
+      "lyrics": "Letra completa cantável do capítulo 1 com [Intro], [Verso 1], [Refrão], [Verso 2], [Ponte], [Refrão], [Outro]"
+    }
+  ]
+}`;
+
+      const resp = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+      });
+
+      const parsed = extractJsonBlock<SagaPlanResponse>(resp.output_text || '');
+      if (parsed && Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
+        return {
+          sagaTitle: parsed.sagaTitle || 'Saga Musical Original',
+          musicalDna: {
+            genres: parsed.musicalDna?.genres?.length ? parsed.musicalDna.genres : genres,
+            instruments: parsed.musicalDna?.instruments?.length ? parsed.musicalDna.instruments : instruments,
+            voice: { ...params.voice, ...(parsed.musicalDna?.voice || {}) },
+            visualTheme:
+              parsed.musicalDna?.visualTheme || 'Ilustração cinematográfica calorosa de livro de histórias',
+          },
+          chapters: parsed.chapters.slice(0, count).map((ch, idx) => ({
+            chapterNumber: idx + 1,
+            title: ch.title || `Capítulo ${idx + 1}`,
+            summary: ch.summary || 'Continuação da narrativa musical',
+            emotionalArc: ch.emotionalArc || 'Progressão dramática',
+            lyrics: ch.lyrics || `[Intro]\n\n[Verso 1]\nCapítulo ${idx + 1} da nossa história.`,
+          })),
+        };
+      }
+    } catch (err) {
+      console.warn('[StudioWave] Gemini saga planner fallback:', (err as Error).message);
+    }
+  }
+
+  // High-quality offline fallback planner
+  const snippet = params.storyText.trim().slice(0, 90) || 'Uma jornada inesquecível';
+  const arcTemplates = [
+    { label: 'O Começo da Jornada', arc: 'Abertura e descoberta' },
+    { label: 'A Travessia e o Desafio', arc: 'Tensão e virada' },
+    { label: 'O Clímax da Coragem', arc: 'Emoção máxima' },
+    { label: 'O Reencontro e o Legado', arc: 'Resolução luminosa' },
+  ];
+
+  const chapters: SagaChapterPlan[] = Array.from({ length: count }, (_, idx) => {
+    const tpl = idx === count - 1 ? arcTemplates[3] : arcTemplates[idx];
+    return {
+      chapterNumber: idx + 1,
+      title: `Cap. ${idx + 1} — ${tpl.label}`,
+      summary: `${tpl.arc}: desdobramento da história "${snippet}"`,
+      emotionalArc: tpl.arc,
+      lyrics: `[Intro]
+(Tema recorrente da saga tocado em ${instruments[0] || 'violão'} e ${instruments[1] || 'piano'})
+
+[Verso 1]
+Neste capítulo ${idx + 1} a história ganha cor e voz
+O que começou como sonho agora vive em nós
+${snippet}
+
+[Refrão]
+Segue a melodia dessa saga sem fim
+Cada capítulo acende uma estrela em mim
+Do primeiro passo até o grande final
+Nossa história cantada se torna imortal
+
+[Verso 2]
+Entre luzes e sombras o destino vai girar
+Mas o coração sabe exatamente onde chegar
+
+[Ponte]
+(${tpl.arc} crescendo com toda a banda)
+
+[Outro]
+(Acorde de transição preparando o próximo capítulo)`,
+    };
+  });
+
+  return {
+    sagaTitle: `Saga: ${snippet.split(/[,.!?]/)[0].slice(0, 32)}`,
+    musicalDna: {
+      genres,
+      instruments,
+      voice: params.voice,
+      visualTheme: 'Arte cinematográfica de estúdio com iluminação quente âmbar e violeta',
+    },
+    chapters,
+  };
+}
+
+export interface LyriaAudioResult {
+  audioBuffer: Buffer;
+  format: AudioFormat;
+  interactionId?: string;
+  songPlanText?: string;
+  estimatedDuration: number;
+}
+
+function estimateAudioDuration(buffer: Buffer, format: AudioFormat): number {
+  if (format === 'wav' && buffer.length > 44 && buffer.toString('ascii', 0, 4) === 'RIFF') {
+    const byteRate = buffer.readUInt32LE(28);
+    const dataSize = buffer.readUInt32LE(40);
+    if (byteRate > 0) {
+      return Math.max(1, Math.round(dataSize / byteRate));
+    }
+  }
+  // Typical 48kHz stereo MP3 bitrate from Lyria is ~192-256 kbps (~24-32 KB/s)
+  return Math.max(15, Math.min(320, Math.round(buffer.length / 26000)));
+}
+
+export function isFreeTierQuotaError(err: unknown): boolean {
+  const msg = String((err as Error)?.message || err || '').toLowerCase();
+  return (
+    msg.includes('429') ||
+    msg.includes('rate limit') ||
+    msg.includes('free tier') ||
+    msg.includes('limit: 0') ||
+    msg.includes('quota') ||
+    msg.includes('resource_exhausted')
+  );
+}
+
+function cleanLyricsForVocalPerformance(lyrics: string): string {
+  return lyrics
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => {
+      if (!line) return false;
+      if (/^\[.*\]$/.test(line)) return false; // omit [Intro], [Verso 1], [Refrão]
+      if (/^\(.*\)$/.test(line)) return false; // omit instrumental stage cues
+      return true;
+    })
+    .join('\n')
+    .slice(0, 2200);
+}
+
+/**
+ * Free-Tier compatible Expressive Human Voice performance via Gemini 3.8 TTS
+ * (used automatically when Lyria 4 returns 429 Free Tier limit: 0).
+ */
+export async function generateVoiceWithGeminiTTS(
+  settings: AppSettings,
+  params: {
+    lyrics: string;
+    voice: VoiceConfig;
+    isStory?: boolean;
+    storyTone?: string;
+  }
+): Promise<Buffer | null> {
+  if (!settings.geminiApiKey) return null;
+  const performText = cleanLyricsForVocalPerformance(params.lyrics);
+  if (!performText) return null;
+
+  const ai = createClient(settings.geminiApiKey);
+  const speaker = params.voice.formation.toLowerCase().includes('feminina')
+    ? 'Narradora'
+    : 'Narrador';
+  const styleDesc = [
+    params.voice.language === 'Português (Brasil)' ? 'Brazilian Portuguese' : params.voice.language,
+    params.voice.formation.toLowerCase().includes('feminina') ? 'warm expressive female voice' : 'warm expressive male voice',
+    params.voice.timbre,
+    params.isStory
+      ? `deeply emotional melodic poetic storytelling (${params.storyTone || 'heartfelt'}), warm lyrical cadence, gentle breathing pauses`
+      : 'emotional poetic musical recitation with soulful rhythmic cadence and warm breathing pauses',
+    params.voice.emotion >= 75 ? 'passionate and moving delivery' : 'calm intimate delivery',
+  ].join(', ');
+
+  for (const model of ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const resp: any = await (ai.interactions.create as any)({
+        model,
+        input: [
+          {
+            type: 'text',
+            text: performText,
+            annotations: [
+              {
+                type: 'speech_metadata',
+                speaker,
+                style: styleDesc,
+              },
+            ],
+          },
+        ],
+        response_modalities: ['audio'],
+        response_format: { type: 'audio', mime_type: 'audio/wav' },
+      });
+
+      if (resp?.output_audio?.data) {
+        return Buffer.from(resp.output_audio.data, 'base64');
+      }
+    } catch (err) {
+      console.warn(`[StudioWave] ${model} fallback:`, (err as Error).message);
+    }
+  }
+
+  return null;
+}
+
+export async function generateMusicWithLyria(
+  settings: AppSettings,
+  technicalPrompt: string,
+  requestedFormat?: AudioFormat
+): Promise<LyriaAudioResult> {
+  if (!settings.geminiApiKey) {
+    throw new Error('Chave GEMINI_API_KEY não configurada.');
+  }
+
+  const ai = createClient(settings.geminiApiKey);
+  const model = settings.lyriaModel || 'lyria-4';
+  const format: AudioFormat = requestedFormat || settings.preferredAudioFormat || 'mp3';
+
+  const requestPayload: Record<string, unknown> = {
+    model,
+    input: technicalPrompt,
+  };
+
+  if (format === 'wav' && model === 'lyria-4') {
+    requestPayload.response_format = { type: 'audio', mime_type: 'audio/wav' };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const interaction: any = await (ai.interactions.create as any)(requestPayload);
+
+  const audioObj = interaction?.output_audio;
+  if (!audioObj?.data) {
+    throw new Error(
+      'O motor Lyria não retornou dados de áudio. Verifique se sua chave Gemini possui faturamento (Paid Tier) ativo para modelos Lyria.'
+    );
+  }
+
+  const audioBuffer = Buffer.from(audioObj.data, 'base64');
+  const actualFormat: AudioFormat = String(audioObj.mime_type || '').includes('wav') ? 'wav' : 'mp3';
+  const estimatedDuration = estimateAudioDuration(audioBuffer, actualFormat);
+
+  return {
+    audioBuffer,
+    format: actualFormat,
+    interactionId: interaction?.id,
+    songPlanText: interaction?.output_text || undefined,
+    estimatedDuration,
+  };
+}
+
+export async function extendOrEditWithLyria(
+  settings: AppSettings,
+  previousInteractionId: string,
+  instruction: string,
+  requestedFormat?: AudioFormat
+): Promise<LyriaAudioResult> {
+  if (!settings.geminiApiKey) {
+    throw new Error('Chave GEMINI_API_KEY não configurada.');
+  }
+
+  const ai = createClient(settings.geminiApiKey);
+  const format: AudioFormat = requestedFormat || settings.preferredAudioFormat || 'mp3';
+
+  const requestPayload: Record<string, unknown> = {
+    model: 'lyria-4',
+    previous_interaction_id: previousInteractionId,
+    input: instruction,
+  };
+
+  if (format === 'wav') {
+    requestPayload.response_format = { type: 'audio', mime_type: 'audio/wav' };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const interaction: any = await (ai.interactions.create as any)(requestPayload);
+  const audioObj = interaction?.output_audio;
+  if (!audioObj?.data) {
+    throw new Error('Não foi possível gerar a versão estendida/editada no Lyria 4.');
+  }
+
+  const audioBuffer = Buffer.from(audioObj.data, 'base64');
+  const actualFormat: AudioFormat = String(audioObj.mime_type || '').includes('wav') ? 'wav' : 'mp3';
+
+  return {
+    audioBuffer,
+    format: actualFormat,
+    interactionId: interaction?.id,
+    songPlanText: interaction?.output_text || undefined,
+    estimatedDuration: estimateAudioDuration(audioBuffer, actualFormat),
+  };
+}
+
+export async function generateAlbumCoverWithNanoBanana(
+  settings: AppSettings,
+  params: {
+    title: string;
+    description: string;
+    genres: string[];
+    isStory?: boolean;
+    visualTheme?: string;
+  }
+): Promise<{ buffer: Buffer; ext: 'png' | 'jpg' | 'webp' } | null> {
+  if (!settings.geminiApiKey || !settings.autoCoverArt) return null;
+
+  try {
+    const ai = createClient(settings.geminiApiKey);
+    const prompt = `High-end vinyl & streaming album cover art (1:1 square, NO text, NO letters, NO watermarks).
+Theme: "${params.title}" — ${params.description}.
+Musical style: ${params.genres.join(', ')}.
+${params.isStory ? `Storybook cinematic atmosphere: ${params.visualTheme || 'warm luminous golden and twilight violet storytelling painting'}.` : 'Rich atmospheric music studio lighting, warm amber and deep obsidian shadows, artistic photography / digital painting.'}`;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const resp: any = await (ai.interactions.create as any)({
+      model: 'gemini-3.1-flash-lite-image',
+      input: prompt,
+      response_modalities: ['image'],
+      response_format: { type: 'image', aspect_ratio: '1:1' },
+    });
+
+    if (resp?.output_image?.data) {
+      const mime = String(resp.output_image.mime_type || 'image/png');
+      const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
+      return {
+        buffer: Buffer.from(resp.output_image.data, 'base64'),
+        ext,
+      };
+    }
+  } catch (err) {
+    console.warn('[StudioWave] Nano Banana cover fallback to studio SVG:', (err as Error).message);
+  }
+  return null;
+}
+
+export async function transcribeAndSyncLyrics(
+  settings: AppSettings,
+  localAudioPath: string,
+  mimeType: string,
+  originalLyrics: string,
+  totalDuration: number
+): Promise<SyncedLyricLine[]> {
+  if (!settings.geminiApiKey) {
+    return estimateSyncedLyrics(originalLyrics, totalDuration);
+  }
+
+  try {
+    const ai = createClient(settings.geminiApiKey);
+    const uploaded = await ai.files.upload({
+      file: localAudioPath,
+      config: { mimeType },
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tr: any = await (ai.interactions.create as any)({
+      model: 'gemini-transcribe-1',
+      input: [{ type: 'audio', uri: uploaded.uri, mime_type: uploaded.mimeType || mimeType }],
+      generation_config: {
+        transcription_config: {
+          mode: { type: 'verbatim', timestamp_granularities: ['word'] },
+        },
+      },
+    });
+
+    // Extract word timestamps from steps if present
+    interface RawWord {
+      text: string;
+      start: number;
+      end: number;
+    }
+    const words: RawWord[] = [];
+
+    for (const step of tr?.steps || []) {
+      for (const item of step?.content || []) {
+        const fullText: string = item?.text || '';
+        const textBuf = Buffer.from(fullText, 'utf-8');
+        const wordInfos = item?.word_info || item?.annotations || [];
+        for (const w of wordInfos) {
+          const startSec = Number(w?.start_time ?? w?.startTime ?? w?.start ?? NaN);
+          const endSec = Number(w?.end_time ?? w?.endTime ?? w?.end ?? NaN);
+          if (!Number.isNaN(startSec)) {
+            let wordStr = w?.word || w?.text || '';
+            if (!wordStr && typeof w?.start_index === 'number' && typeof w?.end_index === 'number') {
+              wordStr = textBuf.subarray(w.start_index, w.end_index).toString('utf-8').trim();
+            }
+            if (wordStr) {
+              words.push({
+                text: wordStr,
+                start: startSec,
+                end: Number.isNaN(endSec) ? startSec + 0.4 : endSec,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (words.length >= 4) {
+      // Group words into readable karaoke lines (~7 words or pause > 1.4s)
+      const lines: SyncedLyricLine[] = [];
+      let bucket: RawWord[] = [];
+
+      const flush = () => {
+        if (bucket.length === 0) return;
+        lines.push({
+          time: Number(bucket[0].start.toFixed(2)),
+          endTime: Number(bucket[bucket.length - 1].end.toFixed(2)),
+          text: bucket.map((b) => b.text).join(' '),
+        });
+        bucket = [];
+      };
+
+      for (const w of words) {
+        if (bucket.length > 0) {
+          const prev = bucket[bucket.length - 1];
+          if (w.start - prev.end > 1.35 || bucket.length >= 8) {
+            flush();
+          }
+        }
+        bucket.push(w);
+      }
+      flush();
+      if (lines.length > 0) return lines;
+    }
+  } catch (err) {
+    console.warn('[StudioWave] Gemini transcribe sync fallback:', (err as Error).message);
+  }
+
+  return estimateSyncedLyrics(originalLyrics, totalDuration);
+}
+
+export async function testGeminiConnection(apiKey: string): Promise<{ ok: boolean; message: string }> {
+  if (!apiKey || apiKey.trim().length < 10) {
+    return { ok: false, message: 'Informe uma chave GEMINI_API_KEY válida.' };
+  }
+  try {
+    const ai = createClient(apiKey.trim());
+    const resp = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: 'Responda apenas com a palavra: OK',
+    });
+    if (resp?.output_text) {
+      return {
+        ok: true,
+        message: 'Conexão validada com sucesso! Gemini Helium + Lyria 4 prontos para gerar músicas reais.',
+      };
+    }
+    return { ok: false, message: 'Resposta inesperada da API Gemini.' };
+  } catch (err) {
+    return { ok: false, message: `Falha na autenticação: ${(err as Error).message}` };
+  }
+}

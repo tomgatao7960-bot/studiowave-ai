@@ -1,0 +1,138 @@
+export type EngineProvider = 'heartmula' | 'gemini' | 'demo' | 'elevenlabs' | 'suno-compatible' | 'custom';
+export type LyriaModel = 'lyria-4' | 'lyria-3.5' | 'lyria-3-clip-preview';
+export type AudioFormat = 'mp3' | 'wav';
+
+export type NavSection = 'create' | 'story' | 'library' | 'explore' | 'favorites';
+export type CreationTab = 'auto' | 'custom' | 'story';
+
+export interface VoiceConfig {
+  formation: string;
+  timbre: string;
+  emotion: number;
+  naturalness: number;
+  language: string;
+}
+
+export interface SyncedLyricLine {
+  time: number;
+  endTime: number;
+  text: string;
+  section?: string;
+}
+
+export interface Track {
+  id: string;
+  title: string;
+  description: string;
+  lyrics: string;
+  syncedLyrics: SyncedLyricLine[];
+  lyricsSyncSource: 'estimated' | 'ai-transcribed';
+  genres: string[];
+  instruments: string[];
+  voice: VoiceConfig;
+  instrumentalOnly: boolean;
+  negativePrompt: string;
+  technicalPrompt: string;
+  duration: number;
+  audioUrl: string;
+  audioFormat: AudioFormat;
+  coverUrl: string;
+  waveform: number[];
+  favorite: boolean;
+  createdAt: string;
+  provider: EngineProvider;
+  modelUsed: string;
+  interactionId?: string;
+  parentTrackId?: string;
+  editHistory?: string[];
+  isStory?: boolean;
+  storyMode?: 'single' | 'saga';
+  sagaId?: string;
+  sagaTitle?: string;
+  chapterNumber?: number;
+  totalChapters?: number;
+  storyTone?: string;
+  originalStory?: string;
+}
+
+export interface GenerationJob {
+  id: string;
+  status:
+    | 'queued'
+    | 'writing-lyrics'
+    | 'generating-audio'
+    | 'generating-cover'
+    | 'syncing-lyrics'
+    | 'completed'
+    | 'failed';
+  progress: number;
+  stageLabel: string;
+  title?: string;
+  trackId?: string;
+  track?: Track;
+  error?: string;
+  createdAt: string;
+  sagaId?: string;
+  chapterNumber?: number;
+  totalChapters?: number;
+}
+
+export interface PublicSettings {
+  provider: EngineProvider;
+  lyriaModel: LyriaModel;
+  preferredAudioFormat: AudioFormat;
+  autoCoverArt: boolean;
+  autoAiSyncLyrics: boolean;
+  sunoApiUrl: string;
+  customEndpointUrl: string;
+  hasGeminiKey: boolean;
+  geminiKeyMasked: string;
+  hasElevenLabsKey: boolean;
+  hasSunoKey: boolean;
+  hasCustomKey: boolean;
+  effectiveProvider: EngineProvider;
+}
+
+export interface UpdateSettingsPayload {
+  provider?: EngineProvider;
+  geminiApiKey?: string;
+  clearGeminiKey?: boolean;
+  lyriaModel?: LyriaModel;
+  preferredAudioFormat?: AudioFormat;
+  autoCoverArt?: boolean;
+  autoAiSyncLyrics?: boolean;
+  elevenLabsApiKey?: string;
+  sunoApiUrl?: string;
+  sunoApiKey?: string;
+  customEndpointUrl?: string;
+  customEndpointKey?: string;
+}
+
+export interface AutoSongConcept {
+  title: string;
+  description: string;
+  genres: string[];
+  instruments: string[];
+  voice: VoiceConfig;
+  negativePrompt: string;
+  lyrics: string;
+}
+
+export interface SagaChapterPlan {
+  chapterNumber: number;
+  title: string;
+  summary: string;
+  emotionalArc: string;
+  lyrics: string;
+}
+
+export interface SagaPlanResponse {
+  sagaTitle: string;
+  musicalDna: {
+    genres: string[];
+    instruments: string[];
+    voice: VoiceConfig;
+    visualTheme: string;
+  };
+  chapters: SagaChapterPlan[];
+}

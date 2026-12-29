@@ -1,0 +1,414 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  Settings,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { musicEngineService } from '../services/musicEngineService';
+import { AudioFormat, EngineProvider, LyriaModel, PublicSettings } from '../types/music';
+
+interface SettingsModalProps {
+  open: boolean;
+  settings: PublicSettings | null;
+  onClose: () => void;
+  onSaved: (updated: PublicSettings) => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  open,
+  settings,
+  onClose,
+  onSaved,
+}) => {
+  const [provider, setProvider] = useState<EngineProvider>('gemini');
+  const [geminiKey, setGeminiKey] = useState('');
+  const [lyriaModel, setLyriaModel] = useState<LyriaModel>('lyria-4');
+  const [preferredAudioFormat, setPreferredAudioFormat] = useState<AudioFormat>('mp3');
+  const [autoCoverArt, setAutoCoverArt] = useState(true);
+  const [autoAiSyncLyrics, setAutoAiSyncLyrics] = useState(false);
+
+  const [elevenLabsKey, setElevenLabsKey] = useState('');
+  const [sunoUrl, setSunoUrl] = useState('');
+  const [sunoKey, setSunoKey] = useState('');
+  const [customUrl, setCustomUrl] = useState('');
+  const [customKey, setCustomKey] = useState('');
+
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    if (open && settings) {
+      setProvider(settings.provider);
+      setLyriaModel(settings.lyriaModel);
+      setPreferredAudioFormat(settings.preferredAudioFormat);
+      setAutoCoverArt(settings.autoCoverArt);
+      setAutoAiSyncLyrics(settings.autoAiSyncLyrics);
+      setSunoUrl(settings.sunoApiUrl || '');
+      setCustomUrl(settings.customEndpointUrl || '');
+      setGeminiKey('');
+      setElevenLabsKey('');
+      setSunoKey('');
+      setCustomKey('');
+      setTestResult(null);
+    }
+  }, [open, settings]);
+
+  if (!open) return null;
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await musicEngineService.testGeminiKey(geminiKey.trim() || undefined);
+      setTestResult(res);
+    } catch (err) {
+      setTestResult({ ok: false, message: (err as Error).message });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const updated = await musicEngineService.updateSettings({
+        provider,
+        lyriaModel,
+        preferredAudioFormat,
+        autoCoverArt,
+        autoAiSyncLyrics,
+        geminiApiKey: geminiKey.trim() || undefined,
+        elevenLabsApiKey: elevenLabsKey.trim() || undefined,
+        sunoApiUrl: sunoUrl.trim(),
+        sunoApiKey: sunoKey.trim() || undefined,
+        customEndpointUrl: customUrl.trim(),
+        customEndpointKey: customKey.trim() || undefined,
+      });
+      onSaved(updated);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-white/15 bg-[#14141E] shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+              <Settings className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-white">
+                Configurações do Motor de Áudio
+              </h2>
+              <p className="text-xs text-zinc-400">
+                100% sem Colab — conecte sua chave oficial ou teste no Modo Demo
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl p-2 text-zinc-400 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          {/* Provider Selection */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Motor de Geração Ativo
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {[
+                {
+                  id: 'heartmula' as const,
+                  name: 'HeartMuLa AI (Grátis • Canto Real)',
+                  desc: 'Recomendado • Música cantada real com instrumentos e voz humana (sem cartão, sem Colab)',
+                },
+                {
+                  id: 'gemini' as const,
+                  name: 'Google Gemini (Lyria 4 — Paid Tier)',
+                  desc: '48 kHz até 5 min + editar trechos (requer faturamento ativo; usa HeartMuLa se Free Tier)',
+                },
+                {
+                  id: 'elevenlabs' as const,
+                  name: 'ElevenLabs Music API',
+                  desc: 'Motor comercial alternativo para vocais e faixas de estúdio',
+                },
+                {
+                  id: 'suno-compatible' as const,
+                  name: 'API Suno-Compatível / Custom',
+                  desc: 'Conecta gateways Suno ou servidores ACE-Step / YuE / DiffRhythm',
+                },
+                {
+                  id: 'demo' as const,
+                  name: 'Modo Demonstração Offline',
+                  desc: 'Prévias instrumentais locais instantâneas (sem internet)',
+                },
+              ].map((opt) => {
+                const selected =
+                  provider === opt.id || (opt.id === 'suno-compatible' && provider === 'custom');
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setProvider(opt.id)}
+                    className={`rounded-2xl border p-3.5 text-left transition-all ${
+                      selected
+                        ? 'border-amber-500/60 bg-amber-500/10'
+                        : 'border-white/[0.08] bg-[#0D0D12] hover:border-white/20'
+                    }`}
+                  >
+                    <div className="text-sm font-bold text-white">{opt.name}</div>
+                    <div className="mt-1 text-[11px] text-zinc-400 leading-relaxed">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Google Gemini Configuration */}
+          <div className="rounded-2xl border border-amber-500/25 bg-[#0D0D12] p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-amber-400" />
+                <h3 className="text-sm font-bold text-white">Google Gemini API (Lyria 4 + Helium + Nano Banana)</h3>
+              </div>
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300"
+              >
+                Gerar chave no AI Studio
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-300 flex items-center justify-between">
+                <span>Chave GEMINI_API_KEY</span>
+                {settings?.hasGeminiKey && (
+                  <span className="font-mono-code text-[11px] text-emerald-400">
+                    Salva: {settings.geminiKeyMasked}
+                  </span>
+                )}
+              </label>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                  <input
+                    type="password"
+                    value={geminiKey}
+                    onChange={(e) => setGeminiKey(e.target.value)}
+                    placeholder={
+                      settings?.hasGeminiKey
+                        ? 'Deixe em branco para manter a chave salva ou cole uma nova...'
+                        : 'Cole sua chave AIzaSy... aqui'
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#16161F] py-2.5 pl-9 pr-3 text-xs text-white placeholder-zinc-500 focus:border-amber-500/50 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={testing}
+                  onClick={handleTest}
+                  className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-white hover:bg-white/[0.1] disabled:opacity-50"
+                >
+                  {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Testar'}
+                </button>
+              </div>
+              {testResult && (
+                <div
+                  className={`mt-2 flex items-start gap-2 rounded-xl px-3 py-2 text-xs ${
+                    testResult.ok
+                      ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/30'
+                      : 'bg-rose-500/15 text-rose-200 border border-rose-500/30'
+                  }`}
+                >
+                  {testResult.ok ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
+                  ) : (
+                    <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+                  )}
+                  <span>{testResult.message}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Lyria Model & Format */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium text-zinc-400">Modelo Musical Lyria</label>
+                <select
+                  value={lyriaModel}
+                  onChange={(e) => setLyriaModel(e.target.value as LyriaModel)}
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white focus:border-amber-500/50 focus:outline-none"
+                >
+                  <option value="lyria-4">Lyria 4 (48kHz, até 5 min + Estender/Editar)</option>
+                  <option value="lyria-3.5">Lyria 3.5 (44.1kHz, até 3 min)</option>
+                  <option value="lyria-3-clip-preview">Lyria 3 Clip (30s rápido para rascunhos)</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-zinc-400">Formato Padrão de Gravação</label>
+                <select
+                  value={preferredAudioFormat}
+                  onChange={(e) => setPreferredAudioFormat(e.target.value as AudioFormat)}
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white focus:border-amber-500/50 focus:outline-none"
+                >
+                  <option value="mp3">MP3 48kHz (Recomendado — mais rápido)</option>
+                  <option value="wav">WAV Uncompressed 48kHz (Qualidade Máxima)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-100/90">
+              <strong>Melhor combinação gratuita:</strong> Mantenha sua chave Gemini gratuita salva (ela escreve letras,
+              histórias cantadas e sagas via <code>gemini-helium</code>) com o motor <strong>HeartMuLa AI</strong>{' '}
+              selecionado acima para gerar <strong>áudio cantado real com instrumentos de graça</strong>! Se ativar o
+              faturamento em{' '}
+              <a
+                href="https://aistudio.google.com/billing"
+                target="_blank"
+                rel="noreferrer"
+                className="underline font-semibold text-amber-300 hover:text-amber-200"
+              >
+                aistudio.google.com/billing
+              </a>
+              , você também pode escolher o <strong>Lyria 4</strong>.
+            </div>
+
+            {/* Toggles */}
+            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+              <label className="flex flex-1 cursor-pointer items-center justify-between rounded-xl border border-white/[0.07] bg-[#16161F] px-3.5 py-2.5 text-xs text-zinc-200">
+                <span>Gerar capa automática (Nano Banana)</span>
+                <input
+                  type="checkbox"
+                  checked={autoCoverArt}
+                  onChange={(e) => setAutoCoverArt(e.target.checked)}
+                  className="accent-amber-500 h-4 w-4"
+                />
+              </label>
+              <label className="flex flex-1 cursor-pointer items-center justify-between rounded-xl border border-white/[0.07] bg-[#16161F] px-3.5 py-2.5 text-xs text-zinc-200">
+                <span>Sincronizar karaokê IA automático</span>
+                <input
+                  type="checkbox"
+                  checked={autoAiSyncLyrics}
+                  onChange={(e) => setAutoAiSyncLyrics(e.target.checked)}
+                  className="accent-amber-500 h-4 w-4"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Optional Alternative Providers */}
+          {provider === 'elevenlabs' && (
+            <div className="rounded-2xl border border-white/10 bg-[#0D0D12] p-4 space-y-2">
+              <label className="text-xs font-semibold text-white">ElevenLabs API Key</label>
+              <input
+                type="password"
+                value={elevenLabsKey}
+                onChange={(e) => setElevenLabsKey(e.target.value)}
+                placeholder={settings?.hasElevenLabsKey ? 'Chave salva (cole para substituir)' : 'sk_...'}
+                className="w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white"
+              />
+            </div>
+          )}
+
+          {(provider === 'suno-compatible' || provider === 'custom') && (
+            <div className="rounded-2xl border border-white/10 bg-[#0D0D12] p-4 space-y-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProvider('suno-compatible')}
+                  className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                    provider === 'suno-compatible' ? 'bg-amber-500 text-black' : 'bg-white/5 text-zinc-300'
+                  }`}
+                >
+                  API Suno-Compatível
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProvider('custom')}
+                  className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                    provider === 'custom' ? 'bg-amber-500 text-black' : 'bg-white/5 text-zinc-300'
+                  }`}
+                >
+                  Endpoint Custom (ACE-Step/YuE)
+                </button>
+              </div>
+              {provider === 'suno-compatible' ? (
+                <>
+                  <input
+                    type="text"
+                    value={sunoUrl}
+                    onChange={(e) => setSunoUrl(e.target.value)}
+                    placeholder="URL do endpoint (ex: https://api.seuprovedor.com/v1/music/generate)"
+                    className="w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white"
+                  />
+                  <input
+                    type="password"
+                    value={sunoKey}
+                    onChange={(e) => setSunoKey(e.target.value)}
+                    placeholder="Bearer Token / API Key"
+                    className="w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white"
+                  />
+                </>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    value={customUrl}
+                    onChange={(e) => setCustomUrl(e.target.value)}
+                    placeholder="URL do servidor REST (ex: http://localhost:8000/generate)"
+                    className="w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white"
+                  />
+                  <input
+                    type="password"
+                    value={customKey}
+                    onChange={(e) => setCustomKey(e.target.value)}
+                    placeholder="API Key opcional"
+                    className="w-full rounded-xl border border-white/10 bg-[#16161F] px-3 py-2 text-xs text-white"
+                  />
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] px-6 py-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 px-5 py-2 text-xs font-bold text-[#0D0D12] hover:brightness-110 disabled:opacity-50"
+          >
+            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Salvar Configurações
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
