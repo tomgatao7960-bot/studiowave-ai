@@ -782,31 +782,33 @@ export async function generateAlbumCoverWithNanoBanana(
 ): Promise<{ buffer: Buffer; ext: 'png' | 'jpg' | 'webp' } | null> {
   if (!settings.geminiApiKey || !settings.autoCoverArt) return null;
 
-  try {
-    const ai = createClient(settings.geminiApiKey);
-    const prompt = `High-end vinyl & streaming album cover art (1:1 square, NO text, NO letters, NO watermarks).
+  const ai = createClient(settings.geminiApiKey);
+  const prompt = `High-end vinyl & streaming album cover art (1:1 square, NO text, NO letters, NO watermarks).
 Theme: "${params.title}" — ${params.description}.
 Musical style: ${params.genres.join(', ')}.
 ${params.isStory ? `Storybook cinematic atmosphere: ${params.visualTheme || 'warm luminous golden and twilight violet storytelling painting'}.` : 'Rich atmospheric music studio lighting, warm amber and deep obsidian shadows, artistic photography / digital painting.'}`;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const resp: any = await (ai.interactions.create as any)({
-      model: 'gemini-3.1-flash-lite-image',
-      input: prompt,
-      response_modalities: ['image'],
-      response_format: { type: 'image', aspect_ratio: '1:1' },
-    });
+  for (const model of ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image']) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const resp: any = await (ai.interactions.create as any)({
+        model,
+        input: prompt,
+        response_modalities: ['image'],
+        response_format: { type: 'image', aspect_ratio: '1:1' },
+      });
 
-    if (resp?.output_image?.data) {
-      const mime = String(resp.output_image.mime_type || 'image/png');
-      const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
-      return {
-        buffer: Buffer.from(resp.output_image.data, 'base64'),
-        ext,
-      };
+      if (resp?.output_image?.data) {
+        const mime = String(resp.output_image.mime_type || 'image/png');
+        const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
+        return {
+          buffer: Buffer.from(resp.output_image.data, 'base64'),
+          ext,
+        };
+      }
+    } catch (err) {
+      console.warn(`[StudioWave] Nano Banana (${model}) fallback:`, (err as Error).message.slice(0, 140));
     }
-  } catch (err) {
-    console.warn('[StudioWave] Nano Banana cover fallback to studio SVG:', (err as Error).message);
   }
   return null;
 }

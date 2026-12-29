@@ -48,25 +48,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [colabTestResult, setColabTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
-    if (open && settings) {
-      setProvider(settings.provider);
-      setLyriaModel(settings.lyriaModel);
-      setPreferredAudioFormat(settings.preferredAudioFormat);
-      setAutoCoverArt(settings.autoCoverArt);
-      setAutoAiSyncLyrics(settings.autoAiSyncLyrics);
-      setSunoUrl(settings.sunoApiUrl || '');
-      setCustomUrl(settings.customEndpointUrl || '');
-      setColabUrl(settings.colabUrl || '');
+    if (!open) return;
+    setTestResult(null);
+    setColabTestResult(null);
+    setSaveError(null);
+
+    const applySettings = (s: PublicSettings) => {
+      setProvider(s.provider);
+      setLyriaModel(s.lyriaModel);
+      setPreferredAudioFormat(s.preferredAudioFormat);
+      setAutoCoverArt(s.autoCoverArt);
+      setAutoAiSyncLyrics(s.autoAiSyncLyrics);
+      setSunoUrl(s.sunoApiUrl || '');
+      setCustomUrl(s.customEndpointUrl || '');
+      setColabUrl(s.colabUrl || '');
       setGeminiKey('');
       setHfToken('');
       setElevenLabsKey('');
       setSunoKey('');
       setCustomKey('');
-      setTestResult(null);
-      setColabTestResult(null);
-      setSaveError(null);
-    }
-  }, [open, settings]);
+      if (s.provider === 'colab-gpu' && s.colabUrl) {
+        musicEngineService
+          .testColabUrl(s.colabUrl)
+          .then((res) => setColabTestResult(res))
+          .catch(() => {});
+      }
+    };
+
+    if (settings) applySettings(settings);
+    // Always fetch latest settings from server so background updates (like auto-linked L4 URL) appear immediately
+    musicEngineService
+      .getSettings()
+      .then((fresh) => {
+        applySettings(fresh);
+        onSaved(fresh);
+      })
+      .catch(() => {});
+  }, [open]);
 
   if (!open) return null;
 
@@ -179,8 +197,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {[
                 {
                   id: 'colab-gpu' as const,
-                  name: '🚀 Google Colab GPU Grátis (ACE-Step 1.5)',
-                  desc: 'RECOMENDADO GRÁTIS • Até 5:00 em 48 kHz na GPU T4 sem cota diária e sem cartão',
+                  name: '🚀 Google Colab GPU L4 / T4 (ACE-Step 1.5)',
+                  desc: 'RECOMENDADO • Até 5:00 em 48 kHz na GPU L4 (22GB) ou T4 sem cota diária',
                 },
                 {
                   id: 'heartmula-v2' as const,
@@ -234,16 +252,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Google Colab GPU T4 (ACE-Step v1.5 XL Turbo) Panel */}
+          {/* Google Colab GPU L4 / T4 (ACE-Step v1.5 XL Turbo) Panel */}
           {provider === 'colab-gpu' && (
             <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/[0.08] to-[#0D0D12] p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-white">
-                    Google Colab GPU T4 (ACE-Step v1.5 XL Turbo — 100% Grátis)
+                    Google Colab GPU L4 / T4 (ACE-Step v1.5 XL Turbo)
                   </h3>
                   <p className="text-[11px] text-zinc-400">
-                    1. Abra o notebook pronto → 2. Aperte <strong>Ctrl+F9</strong> → 3. Cole o link abaixo!
+                    1. Abra o notebook (L4 ou T4) → 2. Aperte <strong>Ctrl+F9</strong> → 3. Cole o link abaixo!
                   </p>
                 </div>
                 <a

@@ -381,3 +381,52 @@ export async function generateWithColabAceStep(
     modelUsed: 'Colab GPU • ACE-Step v1.5',
   };
 }
+
+/**
+ * Generates bespoke 1:1 AI album cover art directly on the user's Colab L4/T4 GPU
+ * using SDXL-Turbo (free & unlimited fallback when Nano Banana is on Free Tier).
+ */
+export async function generateCoverWithColab(
+  settings: AppSettings,
+  params: {
+    title: string;
+    description: string;
+    genres: string[];
+    isStory?: boolean;
+    visualTheme?: string;
+  }
+): Promise<{ buffer: Buffer; ext: 'jpg' | 'png' } | null> {
+  const base = normalizeColabBaseUrl(settings.colabUrl || '');
+  if (!base || !settings.autoCoverArt) return null;
+
+  const prompt = [
+    'Stunning square music album cover artwork, cinematic lighting, ultra detailed digital painting, NO text, NO letters, NO words, NO watermark',
+    params.isStory
+      ? `magical emotional storybook scene for "${params.title}", ${params.visualTheme || 'warm golden hour and twilight atmosphere'}`
+      : `atmospheric artistic scene inspired by "${params.title}", ${params.genres.join(', ')}`,
+    params.description ? params.description.slice(0, 140) : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  try {
+    const res = await fetch(`${base}/cover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('image/')) return null;
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (buffer.length < 1024) return null;
+    return {
+      buffer,
+      ext: contentType.includes('png') ? 'png' : 'jpg',
+    };
+  } catch (err) {
+    console.warn('[StudioWave] Colab cover fallback:', (err as Error).message);
+    return null;
+  }
+}

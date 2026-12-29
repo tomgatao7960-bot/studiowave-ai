@@ -181,7 +181,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
             {isRealEngine
               ? settings?.effectiveProvider === 'colab-gpu'
-                ? 'GPU T4 do Colab ativa: músicas completas até 5:00 em 48 kHz grátis!'
+                ? 'GPU L4/T4 do Colab ativa: músicas completas até 5:00 em 48 kHz!'
                 : settings?.effectiveProvider === 'heartmula' || settings?.effectiveProvider === 'heartmula-v2'
                 ? 'Voz humana cantando + instrumentos reais ativos gratuitamente.'
                 : 'Voz humana realista 48 kHz + capas automáticas ativos.'

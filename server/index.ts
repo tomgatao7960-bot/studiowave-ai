@@ -46,6 +46,7 @@ import {
   transcribeAndSyncLyrics,
 } from './geminiEngine.js';
 import {
+  generateCoverWithColab,
   generateWithColabAceStep,
   generateWithCustomEndpoint,
   generateWithElevenLabs,
@@ -359,27 +360,40 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
 
     const audioUrl = saveAudioFile(trackId, audioBuffer, audioFormat);
 
-    // STEP 3: Album Cover Art
+    // STEP 3: Album Cover Art (Nano Banana -> Colab GPU SDXL-Turbo -> Studio SVG)
     updateJob(jobId, {
       status: 'generating-cover',
-      progress: 78,
-      stageLabel:
-        effectiveProvider === 'gemini' && settings.autoCoverArt
-          ? 'Pintando arte de capa do álbum com Nano Banana...'
-          : 'Renderizando capa de estúdio...',
+      progress: 89,
+      stageLabel: settings.autoCoverArt
+        ? 'Criando arte de capa com IA (Nano Banana / Colab GPU)...'
+        : 'Renderizando capa de estúdio...',
     });
 
     let coverUrl: string;
-    const aiCover =
-      effectiveProvider === 'gemini'
-        ? await generateAlbumCoverWithNanoBanana(settings, {
-            title,
-            description,
-            genres,
-            isStory: payload.mode === 'story',
-            visualTheme: payload.storyTone,
-          })
-        : null;
+    let aiCover: { buffer: Buffer; ext: 'png' | 'jpg' | 'webp' } | null = null;
+
+    if (settings.autoCoverArt) {
+      // 1. Try Google Gemini Nano Banana whenever a Gemini key is configured (even on Colab GPU!)
+      if (settings.geminiApiKey) {
+        aiCover = await generateAlbumCoverWithNanoBanana(settings, {
+          title,
+          description,
+          genres,
+          isStory: payload.mode === 'story',
+          visualTheme: payload.storyTone,
+        });
+      }
+      // 2. If Nano Banana is unavailable (e.g. Free Tier limit: 0), paint cover on Colab L4/T4 GPU (SDXL-Turbo)!
+      if (!aiCover && settings.colabUrl) {
+        aiCover = await generateCoverWithColab(settings, {
+          title,
+          description,
+          genres,
+          isStory: payload.mode === 'story',
+          visualTheme: payload.storyTone,
+        });
+      }
+    }
 
     if (aiCover) {
       coverUrl = saveCoverFile(trackId, aiCover.buffer, aiCover.ext);
