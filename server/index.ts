@@ -30,7 +30,6 @@ import {
 import {
   extractWaveformFromAudioBuffer,
   generateStudioCoverSvg,
-  mixVoiceOverMusic,
   synthesizeDemoTrack,
 } from './audioSynth.js';
 import {
@@ -38,8 +37,8 @@ import {
   generateAlbumCoverWithNanoBanana,
   generateAutoConcept,
   generateLyricsFromBrief,
+  generateLyricVariations,
   generateMusicWithLyria,
-  generateVoiceWithGeminiTTS,
   isFreeTierQuotaError,
   planStorySaga,
   testGeminiConnection,
@@ -579,52 +578,90 @@ app.put('/api/settings', (req, res) => {
 });
 
 app.post('/api/settings/test-gemini', async (req, res) => {
-  const settings = loadSettings();
-  const keyToTest = (req.body?.geminiApiKey as string | undefined)?.trim() || settings.geminiApiKey;
-  const result = await testGeminiConnection(keyToTest);
-  res.json(result);
+  try {
+    const settings = loadSettings();
+    const keyToTest = (req.body?.geminiApiKey as string | undefined)?.trim() || settings.geminiApiKey;
+    const result = await testGeminiConnection(keyToTest);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, message: (err as Error).message || 'Erro ao testar chave Gemini.' });
+  }
 });
 
 app.post('/api/settings/test-colab', async (req, res) => {
-  const settings = loadSettings();
-  const urlToTest = (req.body?.colabUrl as string | undefined)?.trim() || settings.colabUrl;
-  const result = await testColabConnection(urlToTest);
-  res.json(result);
+  try {
+    const settings = loadSettings();
+    const urlToTest = (req.body?.colabUrl as string | undefined)?.trim() || settings.colabUrl;
+    const result = await testColabConnection(urlToTest);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, message: (err as Error).message || 'Erro ao testar conexão com o Colab.' });
+  }
 });
 
 // Creative Helpers: Surprise Me, Lyrics Generator, Story Saga Planner
 app.post('/api/surprise', async (req, res) => {
-  const settings = loadSettings();
-  const language = (req.body?.language as string) || 'Português (Brasil)';
-  const moodHint = (req.body?.moodHint as string) || undefined;
-  const concept = await generateAutoConcept(settings, language, moodHint);
-  res.json(concept);
+  try {
+    const settings = loadSettings();
+    const language = (req.body?.language as string) || 'Português (Brasil)';
+    const moodHint = (req.body?.moodHint as string) || undefined;
+    const concept = await generateAutoConcept(settings, language, moodHint);
+    res.json(concept);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao gerar ideia criativa.' });
+  }
 });
 
 app.post('/api/lyrics/generate', async (req, res) => {
-  const settings = loadSettings();
-  const result = await generateLyricsFromBrief(settings, {
-    prompt: req.body?.prompt || '',
-    genres: req.body?.genres || [],
-    instruments: req.body?.instruments || [],
-    voice: { ...DEFAULT_VOICE, ...(req.body?.voice || {}) },
-    isStory: Boolean(req.body?.isStory),
-    storyTone: req.body?.storyTone,
-  });
-  res.json(result);
+  try {
+    const settings = loadSettings();
+    const result = await generateLyricsFromBrief(settings, {
+      prompt: req.body?.prompt || '',
+      genres: req.body?.genres || [],
+      instruments: req.body?.instruments || [],
+      voice: { ...DEFAULT_VOICE, ...(req.body?.voice || {}) },
+      isStory: Boolean(req.body?.isStory),
+      storyTone: req.body?.storyTone,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao gerar letra.' });
+  }
+});
+
+app.post('/api/story/lyrics-variations', async (req, res) => {
+  try {
+    const settings = loadSettings();
+    const variations = await generateLyricVariations(settings, {
+      storyExcerpt: req.body?.storyExcerpt || req.body?.storyText || '',
+      genres: req.body?.genres || [],
+      instruments: req.body?.instruments || [],
+      voice: { ...DEFAULT_VOICE, ...(req.body?.voice || {}) },
+      storyTone: req.body?.storyTone,
+      count: Number(req.body?.count || 3),
+      existingTitles: Array.isArray(req.body?.existingTitles) ? req.body.existingTitles : [],
+    });
+    res.json({ variations });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao gerar opções de letra.' });
+  }
 });
 
 app.post('/api/story/plan-saga', async (req, res) => {
-  const settings = loadSettings();
-  const plan = await planStorySaga(settings, {
-    storyText: req.body?.storyText || '',
-    storyTone: req.body?.storyTone || 'Emocionante / Cinematográfico',
-    chapterCount: Number(req.body?.chapterCount || 3),
-    genres: req.body?.genres || [],
-    instruments: req.body?.instruments || [],
-    voice: { ...DEFAULT_VOICE, ...(req.body?.voice || {}) },
-  });
-  res.json(plan);
+  try {
+    const settings = loadSettings();
+    const plan = await planStorySaga(settings, {
+      storyText: req.body?.storyText || '',
+      storyTone: req.body?.storyTone || 'Emocionante / Cinematográfico',
+      chapterCount: Number(req.body?.chapterCount || 3),
+      genres: req.body?.genres || [],
+      instruments: req.body?.instruments || [],
+      voice: { ...DEFAULT_VOICE, ...(req.body?.voice || {}) },
+    });
+    res.json(plan);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao planejar saga.' });
+  }
 });
 
 // Start Single Track Generation (Auto, Custom, or Story Single)
@@ -833,6 +870,10 @@ app.post('/api/tracks/:id/extend', (req, res) => {
             }`;
 
       if (effectiveProvider === 'colab-gpu') {
+        const targetSec =
+          mode === 'extend'
+            ? Math.min(HARD_MAX_DURATION_SEC, source.duration + 60)
+            : Math.min(HARD_MAX_DURATION_SEC, source.duration);
         const styleTags = buildHeartMulaStyleTags({
           genres: source.genres,
           instruments: source.instruments,
@@ -842,14 +883,19 @@ app.post('/api/tracks/:id/extend', (req, res) => {
           lyrics: combinedLyrics,
           isStory: source.isStory,
           storyTone: source.storyTone,
-          durationSec: mode === 'extend' ? Math.min(300, source.duration + 60) : source.duration,
+          storyArrangement: source.storyArrangement,
+          durationSec: targetSec,
         });
         const colabRes = await generateWithColabAceStep(
           settings,
           {
             styleTags,
-            lyrics: normalizeLyricsForHeartMula(combinedLyrics, source.instrumentalOnly),
-            durationSec: mode === 'extend' ? Math.min(300, source.duration + 60) : source.duration,
+            lyrics: normalizeLyricsForHeartMula(
+              combinedLyrics,
+              source.instrumentalOnly,
+              source.isStory ? source.storyArrangement || 'cinematic' : undefined
+            ),
+            durationSec: targetSec,
             instrumentalOnly: source.instrumentalOnly,
             format: settings.preferredAudioFormat,
           },
@@ -872,10 +918,12 @@ app.post('/api/tracks/:id/extend', (req, res) => {
             lyrics: combinedLyrics,
             isStory: source.isStory,
             storyTone: source.storyTone,
+            storyArrangement: source.storyArrangement,
             durationSec: mode === 'extend' ? Math.min(300, source.duration + 45) : source.duration,
           },
           (stageLabel) => updateJob(jobId, { progress: 60, stageLabel }),
-          effectiveProvider === 'heartmula-v2' ? 'mirror' : 'official'
+          effectiveProvider === 'heartmula-v2' ? 'mirror' : 'official',
+          settings.hfToken
         );
         audioBuffer = hm.audioBuffer;
         audioFormat = hm.format;
@@ -994,6 +1042,20 @@ app.post('/api/tracks/:id/extend', (req, res) => {
       };
 
       addTrack(derivedTrack);
+
+      // Embed ID3v2.3 album cover & metadata on extended/edited MP3 files too
+      if (audioFormat === 'mp3') {
+        const storedAudioPath = getLocalAudioPath(audioUrl);
+        if (storedAudioPath) {
+          try {
+            const tagged = embedCoverAndMetadataIntoMp3(fs.readFileSync(storedAudioPath), derivedTrack);
+            fs.writeFileSync(storedAudioPath, tagged);
+          } catch (tagErr) {
+            console.warn('[StudioWave] ID3 tagger aviso (extend):', (tagErr as Error).message);
+          }
+        }
+      }
+
       updateJob(jobId, {
         status: 'completed',
         progress: 100,
@@ -1016,34 +1078,38 @@ app.post('/api/tracks/:id/extend', (req, res) => {
 
 // On-Demand Exact AI Synced Lyrics (Gemini Transcribe 1)
 app.post('/api/tracks/:id/sync-lyrics', async (req, res) => {
-  const settings = loadSettings();
-  const tracks = loadTracks();
-  const track = tracks.find((t) => t.id === req.params.id);
-  if (!track) {
-    res.status(404).json({ error: 'Música não encontrada' });
-    return;
+  try {
+    const settings = loadSettings();
+    const tracks = loadTracks();
+    const track = tracks.find((t) => t.id === req.params.id);
+    if (!track) {
+      res.status(404).json({ error: 'Música não encontrada' });
+      return;
+    }
+
+    const localPath = getLocalAudioPath(track.audioUrl);
+    if (!localPath) {
+      res.status(404).json({ error: 'Arquivo de áudio não encontrado no disco' });
+      return;
+    }
+
+    const synced = await transcribeAndSyncLyrics(
+      settings,
+      localPath,
+      track.audioFormat === 'wav' ? 'audio/wav' : 'audio/mpeg',
+      track.lyrics,
+      track.duration
+    );
+
+    const updated = updateTrack(track.id, {
+      syncedLyrics: synced,
+      lyricsSyncSource: settings.geminiApiKey ? 'ai-transcribed' : 'estimated',
+    });
+
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao sincronizar letra.' });
   }
-
-  const localPath = getLocalAudioPath(track.audioUrl);
-  if (!localPath) {
-    res.status(404).json({ error: 'Arquivo de áudio não encontrado no disco' });
-    return;
-  }
-
-  const synced = await transcribeAndSyncLyrics(
-    settings,
-    localPath,
-    track.audioFormat === 'wav' ? 'audio/wav' : 'audio/mpeg',
-    track.lyrics,
-    track.duration
-  );
-
-  const updated = updateTrack(track.id, {
-    syncedLyrics: synced,
-    lyricsSyncSource: settings.geminiApiKey ? 'ai-transcribed' : 'estimated',
-  });
-
-  res.json(updated);
 });
 
 // Download Audio Endpoint (serves exact stored file with clean filename)

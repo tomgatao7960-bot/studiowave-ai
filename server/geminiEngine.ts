@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import {
   AppSettings,
   AudioFormat,
+  LyricVariation,
   SagaChapterPlan,
   SagaPlanResponse,
   SyncedLyricLine,
@@ -449,6 +450,238 @@ Retorne APENAS um JSON válido:
     title: brief.slice(0, 36) || 'Nova Música',
     lyrics: `[Intro]\n\n[Verso 1]\n${brief}\n\n[Refrão]\nUma canção feita sob medida pra ficar na memória\n\n[Outro]`,
   };
+}
+
+/**
+ * Generates multiple distinct, complete, singable lyric variations from a story excerpt
+ * so the user can compare, generate even more options, star favorites, and pick the best one.
+ */
+export async function generateLyricVariations(
+  settings: AppSettings,
+  params: {
+    storyExcerpt: string;
+    genres: string[];
+    instruments: string[];
+    voice: VoiceConfig;
+    storyTone?: string;
+    count?: number;
+    existingTitles?: string[];
+  }
+): Promise<LyricVariation[]> {
+  const excerpt = params.storyExcerpt.trim() || 'Uma história inesquecível de superação, fé e amizade';
+  const count = Math.max(2, Math.min(4, params.count || 3));
+  const genresText = params.genres.join(', ') || 'MPB, Acústico';
+  const lang = params.voice.language || 'Português (Brasil)';
+  const existingList = (params.existingTitles || []).filter(Boolean);
+
+  const isComedy =
+    params.genres.some((g) => /zoeira|comédia|cômico|paródia|engraçada|resenha/i.test(g)) ||
+    /tirando onda|deboche|zoeira|comédia|risadas/i.test(
+      `${params.voice.timbre} ${params.voice.formation} ${params.storyTone || ''}`
+    );
+
+  if (settings.geminiApiKey) {
+    try {
+      const avoidNote =
+        existingList.length > 0
+          ? `\nIMPORTANTE: O usuário já viu opções com estes títulos: ${existingList.join(
+              ', '
+            )}. Crie abordagens, títulos, melodias de fraseado e refrões COMPLETAMENTE NOVOS e diferentes dessas!`
+          : '';
+
+      const prompt = `Você é um time de 3 compositores premiados criando ${count} VERSÕES COMPLETAMENTE DIFERENTES de letra musical a partir do trecho de história abaixo.
+
+Idioma obrigatório: ${lang}
+Estilo musical: ${genresText}
+Instrumentos: ${params.instruments.join(', ') || 'Banda completa'}
+Voz: ${params.voice.formation} (${params.voice.timbre}), emoção ${params.voice.emotion}/100
+Tom narrativo: ${params.storyTone || 'Emocionante / Cinematográfico'}
+${isComedy ? 'MODO ZOEIRA/COMÉDIA ATIVADO: faça rimas hilárias, debochadas e super divertidas tirando onda de forma criativa!' : ''}
+${avoidNote}
+
+Regras obrigatórias de qualidade musical para TODAS as ${count} opções:
+- Expanda e transforme o trecho da história em uma música completa (começo, desenvolvimento, refrão marcante, ponte e final);
+- Use MÉTRICA CANTÁVEL RÍGIDA (versos de 8 a 12 sílabas poéticas em estrofes equilibradas de 4 linhas) para os instrumentos e o vocal ficarem perfeitamente alinhados;
+- Cada opção deve ter uma abordagem distinta (ex: 1. Poética & Emocionante, 2. Narrativa Cinematográfica fiel às cenas, 3. Refrão Chiclete & Vibrante);
+- Use tags [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Ponte], [Refrão], [Outro].
+
+Trecho da história fornecido pelo usuário:
+"""
+${excerpt}
+"""
+
+Retorne APENAS um JSON válido neste formato exato:
+{
+  "variations": [
+    {
+      "angle": "Nome curto da pegada (ex: Poética & Emocionante)",
+      "title": "Título marcante da opção",
+      "hookPreview": "1 frase com o verso mais forte do refrão",
+      "lyrics": "Letra completa estruturada com tags"
+    }
+  ]
+}`;
+
+      const outputText = await generateTextWithCascade(settings.geminiApiKey, prompt);
+      const parsed = extractJsonBlock<{
+        variations?: Array<{ angle?: string; title?: string; hookPreview?: string; lyrics?: string }>;
+      }>(outputText);
+
+      if (parsed && Array.isArray(parsed.variations) && parsed.variations.length > 0) {
+        return parsed.variations.slice(0, count).map((v, idx) => ({
+          id: `var-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          angle: v.angle || `Abordagem ${idx + 1}`,
+          title: v.title || `Opção ${idx + 1}`,
+          hookPreview: v.hookPreview || 'Refrão exclusivo criado a partir da sua história',
+          lyrics: v.lyrics || '',
+        }));
+      }
+    } catch (err) {
+      console.warn('[StudioWave] Lyric variations fallback:', (err as Error).message);
+    }
+  }
+
+  // Creative offline fallback (guaranteed 3 distinct musical angles even if API quota is exhausted)
+  const corePhrase = excerpt.split(/[.!?\n]/)[0].trim().slice(0, 58) || 'Essa história que mora no peito';
+  const batchNum = Math.floor(existingList.length / 3) + 1;
+  const suffix = batchNum > 1 ? ` (Variação ${batchNum})` : '';
+
+  const fallbackSet: LyricVariation[] = [
+    {
+      id: `var-${Date.now()}-1`,
+      angle: 'Poética & Emocionante',
+      title: `Memória Viva${suffix}`,
+      hookPreview: 'Cada detalhe dessa história virou melodia no meu coração',
+      lyrics: `[Intro]
+(Arranjo suave de ${params.instruments[0] || 'violão'} abrindo espaço para a voz)
+
+[Verso 1]
+${corePhrase}
+O tempo passa mas não apaga a emoção
+Cada lembrança ganha brilho no olhar
+E vira verso dentro desta canção
+
+[Pré-Refrão]
+O peito guarda o que ninguém consegue tirar
+E hoje a música veio pra eternizar
+
+[Refrão]
+Cada detalhe dessa história virou melodia
+Brilha na noite e ilumina o nosso dia
+Com voz de verdade e acorde no coração
+Nossa memória vive forte na canção
+
+[Verso 2]
+Entre risadas, passos firmes e esperança
+A gente aprende o valor do que ficou
+E a cada nota que ressoa no silêncio
+O sentimento inteiro se multiplicou
+
+[Ponte]
+Quando a saudade bater forte no peito
+Basta dar play pra reviver tudo perfeito
+
+[Refrão]
+Cada detalhe dessa história virou melodia
+Brilha na noite e ilumina o nosso dia
+Com voz de verdade e acorde no coração
+Nossa memória vive forte na canção
+
+[Outro]
+(Acordes finais suaves acompanhando o último suspiro da voz)`,
+    },
+    {
+      id: `var-${Date.now()}-2`,
+      angle: 'Narrativa Cinematográfica',
+      title: `Cenas de Uma História${suffix}`,
+      hookPreview: 'Do primeiro passo até o grande final, cada cena se tornou imortal',
+      lyrics: `[Intro]
+(Tema instrumental cinematográfico preparando a narrativa)
+
+[Verso 1]
+A cena abre bem no meio da jornada
+${corePhrase}
+Ninguém sabia onde a estrada ia levar
+Mas o destino já estava a desenhar
+
+[Verso 2]
+Vieram ventos, reviravoltas e desafios
+Cada capítulo testando o coração
+Mas na virada a luz rompeu a tempestade
+E transformou a luta em celebração
+
+[Refrão]
+Do primeiro passo até o grande final
+Cada cena dessa história é imortal
+Os instrumentos sobem juntos com a voz
+Contando tudo o que nasceu dentro de nós
+
+[Solo Instrumental]
+(Arranjo crescente de ${params.instruments.slice(0, 2).join(' e ') || 'piano e cordas'})
+
+[Ponte]
+Se o filme fosse recomeçar agora
+Eu viveria outra vez cada hora
+
+[Refrão]
+Do primeiro passo até o grande final
+Cada cena dessa história é imortal
+Os instrumentos sobem juntos com a voz
+Contando tudo o que nasceu dentro de nós
+
+[Outro]
+(Resolução grandiosa desacelerando suavemente)`,
+    },
+    {
+      id: `var-${Date.now()}-3`,
+      angle: isComedy ? 'Zoeira & Resenha Animada 😂' : 'Refrão Chiclete & Vibrante',
+      title: isComedy ? `A Resenha Não Para${suffix}` : `Canta Essa História${suffix}`,
+      hookPreview: isComedy
+        ? 'Todo mundo rindo alto nessa zoeira sem igual!'
+        : 'Levanta a voz e vem cantar junto esse refrão!',
+      lyrics: `[Intro]
+(Ritmo animado em ${genresText} entrando com energia)
+
+[Verso 1]
+Presta atenção que essa história eu vou contar
+${corePhrase}
+Não tem quem ouça sem abrir um sorrisão
+Já virou lenda no meio da multidão
+
+[Pré-Refrão]
+Aumenta o som que agora o clima vai subir
+Essa batida ninguém vai resistir
+
+[Refrão]
+${
+  isComedy
+    ? 'Solta a risada que a resenha começou\nQuem duvidou agora já se entregou\nTira uma onda, bate palma no refrão\nEssa história virou hit da diversão!'
+    : 'Levanta a voz e vem cantar esse refrão\nEssa história contagia o coração\nNo ritmo firme de quem sabe celebrar\nA nossa música chegou pra ficar!'
+}
+
+[Verso 2]
+De ponta a ponta todo mundo já conhece
+Cada detalhe que a gente não esquece
+E quando toca no volume lá no alto
+O chão inteiro já começa a vibrar
+
+[Ponte]
+Chama a galera pra cantar em uma só voz
+O melhor capítulo ainda está em nós
+
+[Refrão]
+${
+  isComedy
+    ? 'Solta a risada que a resenha começou\nQuem duvidou agora já se entregou\nTira uma onda, bate palma no refrão\nEssa história virou hit da diversão!'
+    : 'Levanta a voz e vem cantar esse refrão\nEssa história contagia o coração\nNo ritmo firme de quem sabe celebrar\nA nossa música chegou pra ficar!'
+}
+
+[Outro]
+(Final vibrante e marcante em uníssono com a banda)`,
+    },
+  ];
+
+  return fallbackSet.slice(0, count);
 }
 
 export async function planStorySaga(

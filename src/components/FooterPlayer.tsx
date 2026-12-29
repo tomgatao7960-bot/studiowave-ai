@@ -57,6 +57,25 @@ export const FooterPlayer: React.FC<FooterPlayerProps> = ({
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [dlOpen, setDlOpen] = useState(false);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const dlMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!dlOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (dlMenuRef.current && !dlMenuRef.current.contains(e.target as Node)) {
+        setDlOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDlOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [dlOpen]);
 
   const effectiveDuration = duration || track?.duration || 1;
   const progressRatio = Math.max(0, Math.min(1, currentTime / effectiveDuration));
@@ -345,7 +364,7 @@ export const FooterPlayer: React.FC<FooterPlayerProps> = ({
             </div>
 
             {/* Download Button */}
-            <div className="relative">
+            <div className="relative" ref={dlMenuRef}>
               <button
                 type="button"
                 disabled={!track}

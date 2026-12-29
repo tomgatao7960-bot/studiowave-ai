@@ -287,6 +287,7 @@ export async function generateWithColabAceStep(
     // Poll every 3 seconds (up to 10 minutes max) — each poll takes < 100ms through Cloudflare!
     const startedAt = Date.now();
     let finalDuration = cappedDuration;
+    let jobCompleted = false;
     while (Date.now() - startedAt < 600_000) {
       await new Promise((r) => setTimeout(r, 3000));
       const pollRes = await fetch(`${base}/jobs/${jobId}`, { signal: AbortSignal.timeout(20_000) });
@@ -312,8 +313,15 @@ export async function generateWithColabAceStep(
       }
       if (st.status === 'completed') {
         finalDuration = Math.min(colabMaxSec, st.duration || cappedDuration);
+        jobCompleted = true;
         break;
       }
+    }
+
+    if (!jobCompleted) {
+      throw new Error(
+        `Tempo limite atingido aguardando a ${gpuLabel} do Colab (10 min). Verifique se a aba do Colab continua conectada e tente novamente.`
+      );
     }
 
     onProgress?.('Baixando master 48 kHz pronto do Colab...', 86);
@@ -356,6 +364,13 @@ export async function generateWithColabAceStep(
       estimatedDuration: Math.min(colabMaxSec, headerDur || finalDuration),
       modelUsed: `${gpuLabel} • ACE-Step v1.5`,
     };
+  }
+
+  // Detect expired/offline Cloudflare tunnel right away instead of double-failing on /generate
+  if (jobStart.status === 530 || jobStart.status === 502 || jobStart.status === 503) {
+    throw new Error(
+      `O túnel do Google Colab expirou ou foi desconectado (HTTP ${jobStart.status}). Abra a aba do Colab, rode a célula do servidor e clique no botão verde "Conectar StudioWave".`
+    );
   }
 
   // 2. Fallback for older Colab v1 notebook (404 on /jobs) -> /generate

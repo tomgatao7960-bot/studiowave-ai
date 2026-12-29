@@ -27,13 +27,17 @@ export const AutoModeView: React.FC<AutoModeViewProps> = ({
   const [language, setLanguage] = useState('Português (Brasil)');
   const [moodHint, setMoodHint] = useState('');
   const [surpriseLoading, setSurpriseLoading] = useState(false);
+  const [surpriseError, setSurpriseError] = useState<string | null>(null);
   const [previewConcept, setPreviewConcept] = useState<AutoSongConcept | null>(null);
 
   const handleSurpriseMe = async () => {
     setSurpriseLoading(true);
+    setSurpriseError(null);
     try {
       const concept = await musicEngineService.surpriseMe(language, moodHint || undefined);
       setPreviewConcept(concept);
+    } catch (err) {
+      setSurpriseError((err as Error).message || 'Não foi possível gerar uma ideia agora. Tente novamente.');
     } finally {
       setSurpriseLoading(false);
     }
@@ -101,6 +105,12 @@ export const AutoModeView: React.FC<AutoModeViewProps> = ({
               </select>
             </div>
           </div>
+
+          {surpriseError && (
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+              {surpriseError}
+            </div>
+          )}
 
           {/* Main Action Buttons */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">

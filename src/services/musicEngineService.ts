@@ -2,6 +2,7 @@ import {
   AudioFormat,
   AutoSongConcept,
   GenerationJob,
+  LyricVariation,
   PublicSettings,
   SagaChapterPlan,
   SagaPlanResponse,
@@ -122,6 +123,21 @@ export const musicEngineService = {
     storyTone?: string;
   }): Promise<{ title: string; lyrics: string }> {
     return apiRequest<{ title: string; lyrics: string }>('/lyrics/generate', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  generateStoryLyricVariations(params: {
+    storyExcerpt: string;
+    genres: string[];
+    instruments: string[];
+    voice: VoiceConfig;
+    storyTone?: string;
+    count?: number;
+    existingTitles?: string[];
+  }): Promise<{ variations: LyricVariation[] }> {
+    return apiRequest<{ variations: LyricVariation[] }>('/story/lyrics-variations', {
       method: 'POST',
       body: JSON.stringify(params),
     });

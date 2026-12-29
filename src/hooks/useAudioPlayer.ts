@@ -12,14 +12,39 @@ export function useAudioPlayer(tracks: Track[], maxPlaySeconds?: number) {
   const [volume, setVolumeState] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
 
-  // Sync updated track metadata (e.g. favorite toggle or AI-synced lyrics)
+  // Sync updated track metadata (e.g. favorite toggle or AI-synced lyrics) and stop if deleted
   useEffect(() => {
     if (!currentTrack) return;
     const fresh = tracks.find((t) => t.id === currentTrack.id);
-    if (fresh && fresh !== currentTrack) {
+    if (!fresh) {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
+      setCurrentTrack(null);
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setDuration(0);
+      return;
+    }
+    if (fresh !== currentTrack) {
       setCurrentTrack(fresh);
     }
   }, [tracks, currentTrack]);
+
+  // Recompute displayed duration when maxPlaySeconds changes while a track is loaded
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !currentTrack) return;
+    const rawDur =
+      Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : currentTrack.duration || 0;
+    const limit = maxPlaySeconds ? Math.min(600, maxPlaySeconds) : 600;
+    setDuration(Math.min(rawDur, limit));
+  }, [maxPlaySeconds, currentTrack]);
 
   // Initialize single persistent HTMLAudioElement
   useEffect(() => {
@@ -97,8 +122,10 @@ export function useAudioPlayer(tracks: Track[], maxPlaySeconds?: number) {
   const seek = useCallback((seconds: number) => {
     const audio = audioRef.current;
     if (!audio) return;
-    const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : duration;
-    const clamped = Math.max(0, Math.min(maxDur || 0, seconds));
+    const rawMax = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : duration;
+    const limit = maxPlayRef.current ? Math.min(600, maxPlayRef.current) : 600;
+    const maxDur = Math.min(rawMax || 0, limit);
+    const clamped = Math.max(0, Math.min(maxDur, seconds));
     audio.currentTime = clamped;
     setCurrentTime(clamped);
   }, [duration]);

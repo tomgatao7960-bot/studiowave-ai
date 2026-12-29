@@ -1,19 +1,28 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
+  Check,
   ChevronDown,
   ChevronUp,
+  Eye,
+  EyeOff,
   Layers,
   Loader2,
   Music,
+  Plus,
+  RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  Star,
+  Trash2,
   Wand2,
 } from 'lucide-react';
 import { STORY_TEMPLATES, STORY_TONES } from '../data/presets';
 import { DEFAULT_VOICE_CONFIG } from '../data/voices';
 import { musicEngineService } from '../services/musicEngineService';
-import { SagaChapterPlan, SagaPlanResponse, VoiceConfig } from '../types/music';
+import { LyricVariation, SagaChapterPlan, SagaPlanResponse, VoiceConfig } from '../types/music';
+import { formatMinSec, guardLyricsForDuration } from '../utils/durationGuard';
 import { GenreSelector } from './GenreSelector';
 import { InstrumentBank } from './InstrumentBank';
 import { VoiceBank } from './VoiceBank';
@@ -42,12 +51,14 @@ interface StoryModeViewProps {
     chapters: SagaChapterPlan[];
   }) => Promise<void>;
   isBusy: boolean;
+  maxDurationSec?: number;
 }
 
 export const StoryModeView: React.FC<StoryModeViewProps> = ({
   onGenerateSingleStory,
   onGenerateSaga,
   isBusy,
+  maxDurationSec = 300,
 }) => {
   const [storyMode, setStoryMode] = useState<'single' | 'saga'>('single');
   const [title, setTitle] = useState('');
@@ -76,6 +87,15 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
   const [planningSaga, setPlanningSaga] = useState(false);
   const [sagaPlan, setSagaPlan] = useState<SagaPlanResponse | null>(null);
 
+  // Multi-option Lyric Generator state (paste story excerpt -> compare & choose the best!)
+  const [variations, setVariations] = useState<LyricVariation[]>([]);
+  const [loadingVariations, setLoadingVariations] = useState(false);
+  const [selectedVariationId, setSelectedVariationId] = useState<string | null>(null);
+  const [favoriteVariationIds, setFavoriteVariationIds] = useState<string[]>([]);
+  const [expandedVariationIds, setExpandedVariationIds] = useState<string[]>([]);
+  const [filterOnlyFavorites, setFilterOnlyFavorites] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const applyTemplate = (tpl: (typeof STORY_TEMPLATES)[number]) => {
     setTitle(tpl.label);
     setStoryText(tpl.story);
@@ -84,11 +104,80 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
     setInstruments(tpl.instruments);
     setSingleLyrics('');
     setSagaPlan(null);
+    setVariations([]);
+    setSelectedVariationId(null);
+    setFavoriteVariationIds([]);
+    setExpandedVariationIds([]);
+    setFilterOnlyFavorites(false);
+    setErrorMsg(null);
+  };
+
+  const handleGenerateVariations = async (append: boolean) => {
+    if (!storyText.trim()) return;
+    setLoadingVariations(true);
+    setErrorMsg(null);
+    try {
+      const existingTitles = append ? variations.map((v) => v.title) : [];
+      const res = await musicEngineService.generateStoryLyricVariations({
+        storyExcerpt: storyText.trim(),
+        genres,
+        instruments,
+        voice,
+        storyTone,
+        count: 3,
+        existingTitles,
+      });
+      const incoming = res.variations || [];
+      if (incoming.length === 0) {
+        setErrorMsg('Não foi possível gerar opções de letra agora. Tente novamente.');
+        return;
+      }
+
+      if (append) {
+        setVariations((prev) => [...prev, ...incoming]);
+        setExpandedVariationIds((prev) => [...prev, incoming[0].id]);
+        setFilterOnlyFavorites(false);
+      } else {
+        setVariations(incoming);
+        setFavoriteVariationIds([]);
+        setFilterOnlyFavorites(false);
+        setSelectedVariationId(incoming[0].id);
+        setExpandedVariationIds([incoming[0].id]);
+        setSingleLyrics(incoming[0].lyrics);
+        if (!title.trim()) setTitle(incoming[0].title);
+      }
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Erro ao criar opções de letra a partir da história.');
+    } finally {
+      setLoadingVariations(false);
+    }
+  };
+
+  const handleSelectVariation = (v: LyricVariation) => {
+    setSelectedVariationId(v.id);
+    setTitle(v.title);
+    setSingleLyrics(v.lyrics);
+    if (!expandedVariationIds.includes(v.id)) {
+      setExpandedVariationIds((prev) => [...prev, v.id]);
+    }
+  };
+
+  const toggleFavoriteVariation = (id: string) => {
+    setFavoriteVariationIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleExpandVariation = (id: string) => {
+    setExpandedVariationIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
   const handleAdaptSingleLyrics = async () => {
     if (!storyText.trim()) return;
     setAdaptingLyrics(true);
+    setErrorMsg(null);
     try {
       const res = await musicEngineService.generateLyrics({
         prompt: storyText,
@@ -100,6 +189,9 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
       });
       if (!title.trim()) setTitle(res.title);
       setSingleLyrics(res.lyrics);
+      setSelectedVariationId(null);
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Erro ao adaptar letra narrativa.');
     } finally {
       setAdaptingLyrics(false);
     }
@@ -108,6 +200,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
   const handlePlanSaga = async () => {
     if (!storyText.trim()) return;
     setPlanningSaga(true);
+    setErrorMsg(null);
     try {
       const plan = await musicEngineService.planStorySaga({
         storyText,
@@ -118,6 +211,8 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
         voice,
       });
       setSagaPlan(plan);
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Erro ao planejar os capítulos da saga.');
     } finally {
       setPlanningSaga(false);
     }
@@ -128,6 +223,21 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
     const nextChapters = sagaPlan.chapters.map((ch, i) => (i === idx ? { ...ch, ...patch } : ch));
     setSagaPlan({ ...sagaPlan, chapters: nextChapters });
   };
+
+  const visibleVariations = useMemo(() => {
+    if (!filterOnlyFavorites) return variations;
+    return variations.filter((v) => favoriteVariationIds.includes(v.id));
+  }, [variations, filterOnlyFavorites, favoriteVariationIds]);
+
+  const lyricsEstimate = useMemo(() => {
+    if (!singleLyrics.trim()) return null;
+    return guardLyricsForDuration(singleLyrics, maxDurationSec);
+  }, [singleLyrics, maxDurationSec]);
+
+  const storyWordCount = useMemo(() => {
+    const trimmed = storyText.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+  }, [storyText]);
 
   return (
     <div className="space-y-4 pb-6">
@@ -172,7 +282,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
 
           <p className="text-xs leading-relaxed text-zinc-300">
             {storyMode === 'single'
-              ? 'Conte uma história real, memória de família, conto infantil ou aventura. O StudioWave transforma seu enredo em uma música narrativa completa preservando personagens, viradas e emoção.'
+              ? 'Cole apenas uma parte da sua história (ou o texto completo) e peça para a IA montar várias opções diferentes de letra cantada. Você pode gerar quantas rodadas quiser, favoritar as melhores e transformar a escolhida em música!'
               : 'Transforme uma história maior em um álbum musical de 2 a 10 capítulos sequenciais (até ~50+ minutos contínuos!) — mantendo o mesmo DNA Musical (mesma voz, instrumentos e clima) do começo ao grande final.'}
           </p>
         </div>
@@ -197,17 +307,22 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
         </div>
       </div>
 
-      {/* Main Story Input */}
+      {/* Main Story / Excerpt Input */}
       <div className="rounded-2xl border border-white/[0.08] bg-[#16161F] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="text-sm font-semibold text-white">
-            Qual história você quer transformar em música?
-          </label>
+          <div>
+            <label className="text-sm font-semibold text-white">
+              Cole parte de uma história (ou a história completa)
+            </label>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Pode ser um parágrafo, cena de livro, relato real, passagem bíblica ou conto inteiro.
+            </p>
+          </div>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={storyMode === 'saga' ? 'Nome da Saga (opcional)' : 'Título da História (opcional)'}
+            placeholder={storyMode === 'saga' ? 'Nome da Saga (opcional)' : 'Título da Música (opcional)'}
             className="w-full sm:w-64 rounded-xl border border-white/[0.08] bg-[#0D0D12] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-violet-500/50 focus:outline-none"
           />
         </div>
@@ -216,9 +331,28 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
           rows={5}
           value={storyText}
           onChange={(e) => setStoryText(e.target.value)}
-          placeholder="Escreva ou cole aqui a história com personagens, lugares, acontecimentos e o final desejado... Quanto mais detalhes emocionais você contar, mais arrepiante ficará a música!"
+          placeholder="Cole aqui o trecho da história que você quer transformar em música... A IA vai respeitar os nomes, lugares e sentimentos do trecho e criar várias versões diferentes de letra para você escolher a melhor!"
           className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D12] p-3.5 text-sm leading-relaxed text-white placeholder-zinc-500 focus:border-violet-500/50 focus:outline-none"
         />
+
+        <div className="flex items-center justify-between text-[11px] text-zinc-500">
+          <span>{storyWordCount > 0 ? `${storyWordCount} palavras coladas` : 'Aguardando trecho da história'}</span>
+          {storyText.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setStoryText('');
+                setVariations([]);
+                setSingleLyrics('');
+                setSelectedVariationId(null);
+                setFavoriteVariationIds([]);
+              }}
+              className="text-zinc-400 hover:text-rose-300 transition-colors"
+            >
+              Limpar texto
+            </button>
+          )}
+        </div>
 
         {/* Narrative Tone & Chapter Count */}
         <div className="space-y-2 pt-1">
@@ -362,37 +496,320 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
         )}
       </div>
 
-      {/* SINGLE STORY MODE FLOW */}
+      {/* Inline Error Banner */}
+      {errorMsg && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+          <div className="flex-1">{errorMsg}</div>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="text-rose-300 hover:text-white font-semibold"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
+      {/* SINGLE STORY MODE FLOW — MULTI-OPTION LYRIC STUDIO */}
       {storyMode === 'single' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              disabled={adaptingLyrics || !storyText.trim()}
-              onClick={handleAdaptSingleLyrics}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/35 bg-violet-500/15 px-3.5 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-500/25 disabled:opacity-40"
-            >
-              {adaptingLyrics ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Wand2 className="h-3.5 w-3.5" />
+        <div className="space-y-4">
+          {/* Action Bar: Generate 3 Options / Create More Options / Quick 1 Option */}
+          <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#1C172B] via-[#16161F] to-[#1D1615] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-white">
+                  <Wand2 className="h-4 w-4 text-amber-400" />
+                  Oficina de Letras (Compare e Escolha a Melhor)
+                </h3>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  A IA cria 3 versões diferentes da letra a partir do trecho colado. Quer mais ideias? Clique em <strong>Criar Mais 3 Opções</strong> quantas vezes quiser!
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={loadingVariations || !storyText.trim()}
+                onClick={() => handleGenerateVariations(false)}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 px-4 py-2.5 text-xs font-bold text-[#0D0D12] shadow-md shadow-amber-500/20 hover:brightness-110 transition-all disabled:opacity-40"
+              >
+                {loadingVariations ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : variations.length > 0 ? (
+                  <RefreshCw className="h-4 w-4" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                {variations.length > 0 ? 'Gerar 3 Novas Opções (Recomeçar)' : '✨ Montar 3 Opções de Letra'}
+              </button>
+
+              {variations.length > 0 && (
+                <button
+                  type="button"
+                  disabled={loadingVariations || !storyText.trim()}
+                  onClick={() => handleGenerateVariations(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/50 bg-violet-500/20 px-4 py-2.5 text-xs font-bold text-violet-100 hover:bg-violet-500/30 transition-all disabled:opacity-40"
+                >
+                  {loadingVariations ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="h-4 w-4 text-violet-300" />
+                  )}
+                  Criar Mais 3 Opções ({variations.length} criadas)
+                </button>
               )}
-              Pré-visualizar Letra Narrativa (Opcional)
-            </button>
-            <span className="text-[11px] text-zinc-500">
-              Ou gere direto: a IA adapta a letra e compõe o áudio automaticamente.
-            </span>
+
+              <button
+                type="button"
+                disabled={adaptingLyrics || loadingVariations || !storyText.trim()}
+                onClick={handleAdaptSingleLyrics}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs font-medium text-zinc-300 hover:border-white/25 hover:text-white disabled:opacity-40"
+              >
+                {adaptingLyrics ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="h-3.5 w-3.5 text-zinc-400" />
+                )}
+                1 Letra Rápida
+              </button>
+            </div>
+
+            {/* Generated Variations Gallery */}
+            {variations.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-white/[0.08]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFilterOnlyFavorites(false)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        !filterOnlyFavorites
+                          ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                          : 'text-zinc-400 hover:text-white bg-white/[0.04]'
+                      }`}
+                    >
+                      Todas ({variations.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilterOnlyFavorites(true)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        filterOnlyFavorites
+                          ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                          : 'text-zinc-400 hover:text-white bg-white/[0.04]'
+                      }`}
+                    >
+                      <Star className="h-3 w-3 text-amber-400 fill-amber-400" />
+                      Melhores ({favoriteVariationIds.length})
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVariations([]);
+                      setSelectedVariationId(null);
+                      setFavoriteVariationIds([]);
+                      setExpandedVariationIds([]);
+                      setFilterOnlyFavorites(false);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-rose-300 transition-colors"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Limpar opções
+                  </button>
+                </div>
+
+                {visibleVariations.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-white/10 bg-[#0D0D12]/70 p-4 text-center text-xs text-zinc-400">
+                    Você ainda não marcou nenhuma letra com ⭐. Clique na estrela nas opções que mais gostar para filtrar suas favoritas aqui!
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {visibleVariations.map((v) => {
+                      const originalIndex = variations.findIndex((item) => item.id === v.id) + 1;
+                      const isSelected = selectedVariationId === v.id;
+                      const isFav = favoriteVariationIds.includes(v.id);
+                      const isExpanded = expandedVariationIds.includes(v.id);
+                      const est = guardLyricsForDuration(v.lyrics, maxDurationSec);
+
+                      return (
+                        <div
+                          key={v.id}
+                          className={`rounded-2xl border p-3.5 transition-all space-y-2.5 ${
+                            isSelected
+                              ? 'border-emerald-400/60 bg-gradient-to-br from-emerald-500/[0.12] via-[#131420] to-[#16161F] shadow-lg shadow-emerald-950/20'
+                              : 'border-white/[0.09] bg-[#0D0D12]/90 hover:border-violet-400/40'
+                          }`}
+                        >
+                          {/* Card Top Row */}
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-1 min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="rounded-md bg-violet-500/20 border border-violet-400/35 px-2 py-0.5 font-mono-code text-[10px] font-bold text-violet-200">
+                                  OPÇÃO #{originalIndex}
+                                </span>
+                                <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                                  {v.angle}
+                                </span>
+                                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono-code text-[10px] text-zinc-300">
+                                  ~{formatMinSec(est.estimatedSeconds)}
+                                </span>
+                                {isSelected && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                    <Check className="h-3 w-3" />
+                                    Selecionada
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="font-display text-sm font-bold text-white">
+                                {v.title}
+                              </h4>
+                              {v.hookPreview && (
+                                <p className="text-xs italic text-amber-200/85 leading-snug">
+                                  “{v.hookPreview}”
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Star / Expand controls */}
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => toggleFavoriteVariation(v.id)}
+                                title={isFav ? 'Remover das melhores' : 'Marcar como uma das melhores'}
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-all ${
+                                  isFav
+                                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                                    : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:text-amber-200'
+                                }`}
+                              >
+                                <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />
+                                {isFav ? 'Melhor' : 'Favoritar'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleExpandVariation(v.id)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 hover:text-white"
+                              >
+                                {isExpanded ? (
+                                  <>
+                                    <EyeOff className="h-3.5 w-3.5" />
+                                    Ocultar
+                                  </>
+                                ) : (
+                                  <>
+                                    <Eye className="h-3.5 w-3.5" />
+                                    Ler letra
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Expandable Full Lyrics */}
+                          {isExpanded && (
+                            <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-xl border border-white/[0.07] bg-[#14141E] p-3 font-sans text-xs leading-relaxed text-zinc-200">
+                              {v.lyrics}
+                            </pre>
+                          )}
+
+                          {/* Action Buttons: Pick to Edit OR Generate Music Directly */}
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectVariation(v)}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all ${
+                                isSelected
+                                  ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                                  : 'border border-white/15 bg-white/[0.06] text-white hover:border-emerald-400/50 hover:bg-emerald-500/15'
+                              }`}
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {isSelected ? 'Letra Carregada para Edição' : 'Escolher & Editar Esta'}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                handleSelectVariation(v);
+                                void onGenerateSingleStory({
+                                  title: v.title,
+                                  storyText: storyText.trim(),
+                                  storyTone,
+                                  storyArrangement,
+                                  lyrics: v.lyrics,
+                                  genres,
+                                  instruments,
+                                  voice,
+                                  negativePrompt,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-amber-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-violet-600/20 hover:brightness-110 disabled:opacity-45"
+                            >
+                              <Music className="h-3.5 w-3.5" />
+                              Gerar Música com Esta
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Bottom quick "Create More" button after reading options */}
+                <button
+                  type="button"
+                  disabled={loadingVariations || !storyText.trim()}
+                  onClick={() => handleGenerateVariations(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-violet-400/40 bg-violet-500/[0.08] py-2.5 text-xs font-bold text-violet-200 hover:bg-violet-500/15 transition-all disabled:opacity-40"
+                >
+                  {loadingVariations ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  Não decidiu ainda? Criar Mais 3 Opções Diferentes
+                </button>
+              </div>
+            )}
           </div>
 
+          {/* Editable Chosen Lyrics Box */}
           {singleLyrics && (
-            <textarea
-              rows={7}
-              value={singleLyrics}
-              onChange={(e) => setSingleLyrics(e.target.value)}
-              className="w-full rounded-2xl border border-violet-500/30 bg-[#0D0D12] p-3.5 text-xs leading-relaxed text-zinc-200 focus:border-violet-400 focus:outline-none"
-            />
+            <div className="rounded-2xl border border-emerald-500/35 bg-[#12131E] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-emerald-300">
+                    ✍️ Letra Escolhida (você pode ajustar qualquer frase antes de gravar)
+                  </span>
+                </div>
+                {lyricsEstimate && (
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono-code text-[11px] font-semibold ${
+                      lyricsEstimate.wasTrimmed
+                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                        : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    }`}
+                  >
+                    Duração estimada: ~{formatMinSec(lyricsEstimate.estimatedSeconds)}
+                    {lyricsEstimate.wasTrimmed ? ` (excesso será ajustado p/ ${formatMinSec(maxDurationSec)})` : ''}
+                  </span>
+                )}
+              </div>
+              <textarea
+                rows={8}
+                value={singleLyrics}
+                onChange={(e) => setSingleLyrics(e.target.value)}
+                className="w-full rounded-xl border border-violet-500/25 bg-[#0D0D12] p-3.5 text-xs leading-relaxed text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+              />
+            </div>
           )}
 
+          {/* Main Generate Single Track CTA */}
           <button
             type="button"
             disabled={isBusy || !storyText.trim()}
@@ -412,7 +829,11 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
             className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-500 px-6 py-4 text-base font-bold text-white shadow-xl shadow-violet-600/25 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
           >
             {isBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
-            <span>📖 Criar História Cantada (Faixa Completa)</span>
+            <span>
+              {singleLyrics.trim()
+                ? '📖 Gravar Música com a Letra Escolhida'
+                : '📖 Criar História Cantada (Faixa Completa)'}
+            </span>
           </button>
         </div>
       )}

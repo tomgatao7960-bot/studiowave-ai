@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Download,
@@ -56,6 +56,26 @@ export const LibraryFeed: React.FC<LibraryFeedProps> = ({
   const [search, setSearch] = useState('');
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [openDlId, setOpenDlId] = useState<string | null>(null);
+
+  // Close download dropdown when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!openDlId) return;
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-dl-menu="true"]')) {
+        setOpenDlId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenDlId(null);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openDlId]);
 
   const runningJobs = activeJobs.filter(
     (j) => j.status !== 'completed' && j.status !== 'failed'
@@ -359,7 +379,7 @@ export const LibraryFeed: React.FC<LibraryFeedProps> = ({
                   </button>
 
                   {/* Download MP3 / WAV Dropdown */}
-                  <div className="relative">
+                  <div className="relative" data-dl-menu="true">
                     <button
                       type="button"
                       onClick={() => setOpenDlId(openDlId === track.id ? null : track.id)}

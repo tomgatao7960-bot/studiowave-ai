@@ -141,3 +141,11 @@ export interface SagaPlanResponse {
   };
   chapters: SagaChapterPlan[];
 }
+
+export interface LyricVariation {
+  id: string;
+  angle: string;
+  title: string;
+  hookPreview: string;
+  lyrics: string;
+}

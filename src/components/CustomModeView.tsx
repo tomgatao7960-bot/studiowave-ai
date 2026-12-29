@@ -42,6 +42,7 @@ export const CustomModeView: React.FC<CustomModeViewProps> = ({
 }) => {
   const lyricsRef = useRef<HTMLTextAreaElement | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [lyricsError, setLyricsError] = useState<string | null>(null);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
 
   const update = (patch: Partial<CustomFormState>) => onChange({ ...form, ...patch });
@@ -73,6 +74,7 @@ export const CustomModeView: React.FC<CustomModeViewProps> = ({
 
   const handleGenerateLyrics = async () => {
     setLyricsLoading(true);
+    setLyricsError(null);
     try {
       const res = await musicEngineService.generateLyrics({
         prompt: form.prompt || form.title || 'Uma música original inesquecível',
@@ -85,6 +87,8 @@ export const CustomModeView: React.FC<CustomModeViewProps> = ({
         lyrics: res.lyrics,
         instrumentalOnly: false,
       });
+    } catch (err) {
+      setLyricsError((err as Error).message || 'Não foi possível gerar a letra agora. Tente novamente.');
     } finally {
       setLyricsLoading(false);
     }
@@ -170,6 +174,12 @@ export const CustomModeView: React.FC<CustomModeViewProps> = ({
             </button>
           </div>
         </div>
+
+        {lyricsError && (
+          <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {lyricsError}
+          </div>
+        )}
 
         {/* Clickable Metatag Toolbar */}
         {!form.instrumentalOnly && (

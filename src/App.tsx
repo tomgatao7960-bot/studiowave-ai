@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Compass,
@@ -137,16 +137,20 @@ export default function App() {
     void refreshData();
   }, [refreshData]);
 
-  // Poll active background jobs every 1.4s until complete
+  const jobsRef = useRef<GenerationJob[]>(jobs);
+  jobsRef.current = jobs;
+  const hasActiveJobs = jobs.some((j) => j.status !== 'completed' && j.status !== 'failed');
+
+  // Poll active background jobs every 1.4s without tearing down the interval on each tick
   useEffect(() => {
-    const hasActive = jobs.some((j) => j.status !== 'completed' && j.status !== 'failed');
-    if (!hasActive) return;
+    if (!hasActiveJobs) return;
 
     const timer = setInterval(async () => {
       try {
         const freshJobs = await musicEngineService.getJobs();
+        const prevJobs = jobsRef.current;
         const newlyFinished = freshJobs.filter((fj) => {
-          const old = jobs.find((oj) => oj.id === fj.id);
+          const old = prevJobs.find((oj) => oj.id === fj.id);
           return old && old.status !== 'completed' && fj.status === 'completed';
         });
         setJobs(freshJobs);
@@ -164,7 +168,7 @@ export default function App() {
     }, 1400);
 
     return () => clearInterval(timer);
-  }, [jobs, showToast]);
+  }, [hasActiveJobs, showToast]);
 
   const handleSelectNav = (nav: NavSection) => {
     setActiveNav(nav);
@@ -363,14 +367,22 @@ export default function App() {
   };
 
   const handleToggleFavorite = async (track: Track) => {
-    const updated = await musicEngineService.toggleFavorite(track.id, !track.favorite);
-    setTracks((prev) => prev.map((t) => (t.id === track.id ? updated : t)));
+    try {
+      const updated = await musicEngineService.toggleFavorite(track.id, !track.favorite);
+      setTracks((prev) => prev.map((t) => (t.id === track.id ? updated : t)));
+    } catch (err) {
+      showToast(`Erro ao favoritar: ${(err as Error).message}`, 'rose');
+    }
   };
 
   const handleDeleteTrack = async (track: Track) => {
-    await musicEngineService.deleteTrack(track.id);
-    setTracks((prev) => prev.filter((t) => t.id !== track.id));
-    showToast(`"${track.title}" removida da biblioteca.`, 'amber');
+    try {
+      await musicEngineService.deleteTrack(track.id);
+      setTracks((prev) => prev.filter((t) => t.id !== track.id));
+      showToast(`"${track.title}" removida da biblioteca.`, 'amber');
+    } catch (err) {
+      showToast(`Erro ao excluir faixa: ${(err as Error).message}`, 'rose');
+    }
   };
 
   const handleDownload = async (track: Track, format: AudioFormat) => {
@@ -386,14 +398,18 @@ export default function App() {
     trackId: string,
     payload: { action: 'extend' | 'edit'; instruction: string; extraLyrics?: string }
   ) => {
-    const job = await musicEngineService.extendOrEditTrack(trackId, payload);
-    setJobs((prev) => [job, ...prev]);
-    showToast(
-      payload.action === 'extend'
-        ? 'Estendendo faixa mantendo a mesma voz e arranjo...'
-        : 'Aplicando edição no trecho selecionado...',
-      'amber'
-    );
+    try {
+      const job = await musicEngineService.extendOrEditTrack(trackId, payload);
+      setJobs((prev) => [job, ...prev]);
+      showToast(
+        payload.action === 'extend'
+          ? 'Estendendo faixa mantendo a mesma voz e arranjo...'
+          : 'Aplicando edição no trecho selecionado...',
+        'amber'
+      );
+    } catch (err) {
+      showToast(`Erro ao processar faixa: ${(err as Error).message}`, 'rose');
+    }
   };
 
   const handleSyncLyricsAI = async (track: Track) => {
@@ -414,6 +430,12 @@ export default function App() {
   const isFullLibraryView = activeNav === 'library' || activeNav === 'favorites';
   const favoritesCount = tracks.filter((t) => t.favorite).length;
   const storiesCount = tracks.filter((t) => t.isStory).length;
+  const providerCharCeiling =
+    settings?.effectiveProvider === 'colab-gpu'
+      ? 4600
+      : settings?.effectiveProvider === 'gemini'
+      ? 2400
+      : 900;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0D0D12] text-[#F5F5F7]">
@@ -614,6 +636,7 @@ export default function App() {
                     enforcePlayerCap={enforcePlayerCap}
                     onToggleEnforceCap={setEnforcePlayerCap}
                     activeLyricsText={creationTab === 'custom' && !customForm.instrumentalOnly ? customForm.lyrics : ''}
+                    maxCharCeiling={providerCharCeiling}
                     onApplyTrimNow={
                       creationTab === 'custom'
                         ? (trimmed) => {
@@ -651,6 +674,7 @@ export default function App() {
                     onGenerateSingleStory={handleGenerateSingleStory}
                     onGenerateSaga={handleGenerateSaga}
                     isBusy={isSubmitting}
+                    maxDurationSec={maxDurationSec}
                   />
                 )}
               </div>

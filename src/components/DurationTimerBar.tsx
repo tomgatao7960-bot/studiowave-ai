@@ -9,6 +9,7 @@ interface DurationTimerBarProps {
   onToggleEnforceCap: (val: boolean) => void;
   /** Optional current lyrics/story text to show live overflow warning & 1-click trim */
   activeLyricsText?: string;
+  maxCharCeiling?: number;
   onApplyTrimNow?: (trimmedLyrics: string) => void;
 }
 
@@ -27,11 +28,12 @@ export const DurationTimerBar: React.FC<DurationTimerBarProps> = ({
   enforcePlayerCap,
   onToggleEnforceCap,
   activeLyricsText = '',
+  maxCharCeiling = 4600,
   onApplyTrimNow,
 }) => {
   const safeSec = Math.max(30, Math.min(HARD_MAX_SECONDS, maxDurationSec));
   const analysis = activeLyricsText.trim()
-    ? guardLyricsForDuration(activeLyricsText, safeSec)
+    ? guardLyricsForDuration(activeLyricsText, safeSec, maxCharCeiling)
     : null;
 
   return (
