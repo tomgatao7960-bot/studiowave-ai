@@ -46,11 +46,17 @@ import {
   transcribeAndSyncLyrics,
 } from './geminiEngine.js';
 import {
+  generateWithColabAceStep,
   generateWithCustomEndpoint,
   generateWithElevenLabs,
   generateWithSunoCompatible,
+  testColabConnection,
 } from './externalEngines.js';
-import { generateMusicWithHeartMuLa } from './heartMulaEngine.js';
+import {
+  buildHeartMulaStyleTags,
+  generateMusicWithHeartMuLa,
+  normalizeLyricsForHeartMula,
+} from './heartMulaEngine.js';
 import {
   AppSettings,
   AudioFormat,
@@ -146,8 +152,11 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
     );
 
     // Strictly trim/bar excess lyrics beyond the selected timer (max 5:00) so the audio engine NEVER blocks!
+    // Colab GPU (ACE-Step 1.5) & Lyria 4 handle longer 5-min lyrics (~2400 chars); free HeartMuLa handles <= 900 chars.
+    const charCeiling =
+      effectiveProvider === 'colab-gpu' || effectiveProvider === 'gemini' ? 2400 : 900;
     if (!instrumentalOnly && lyrics) {
-      const guarded = enforceMaxDurationLyrics(lyrics, cappedDurationHint);
+      const guarded = enforceMaxDurationLyrics(lyrics, cappedDurationHint, charCeiling);
       if (guarded.wasTrimmed) {
         lyrics = guarded.trimmedLyrics;
         console.log(
@@ -178,7 +187,9 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       status: 'generating-audio',
       progress: 45,
       stageLabel:
-        effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2'
+        effectiveProvider === 'colab-gpu'
+          ? `Compondo música completa (${Math.round(cappedDurationHint / 60)} min) na sua GPU T4 do Colab (ACE-Step v1.5)...`
+          : effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2'
           ? `Compondo música completa com voz humana cantando (${
               effectiveProvider === 'heartmula-v2' ? 'HeartMuLa WAV Servidor 2' : 'HeartMuLa AI Oficial'
             })...`
@@ -198,7 +209,32 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
     let modelUsed = 'studiowave-demo-synth';
     let actualProvider = effectiveProvider;
 
-    if (effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2') {
+    if (effectiveProvider === 'colab-gpu') {
+      const styleTags = buildHeartMulaStyleTags({
+        genres,
+        instruments,
+        voice,
+        instrumentalOnly,
+        description,
+        lyrics,
+        isStory: payload.mode === 'story',
+        storyTone: payload.storyTone,
+        durationSec: cappedDurationHint,
+      });
+      const cleanLyrics = normalizeLyricsForHeartMula(lyrics, instrumentalOnly);
+      const colabRes = await generateWithColabAceStep(settings, {
+        styleTags,
+        lyrics: cleanLyrics,
+        durationSec: cappedDurationHint,
+        instrumentalOnly,
+        format: audioFormat,
+      });
+      audioBuffer = colabRes.audioBuffer;
+      audioFormat = colabRes.format;
+      duration = colabRes.estimatedDuration;
+      modelUsed = colabRes.modelUsed;
+      waveform = extractWaveformFromAudioBuffer(audioBuffer, 96);
+    } else if (effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2') {
       const hm = await generateMusicWithHeartMuLa(
         {
           genres,
@@ -480,6 +516,7 @@ app.put('/api/settings', (req, res) => {
   if (typeof body.autoAiSyncLyrics === 'boolean') clean.autoAiSyncLyrics = body.autoAiSyncLyrics;
   if (typeof body.geminiApiKey === 'string' && body.geminiApiKey.trim()) clean.geminiApiKey = body.geminiApiKey.trim();
   if (typeof body.hfToken === 'string' && body.hfToken.trim()) clean.hfToken = body.hfToken.trim();
+  if (typeof body.colabUrl === 'string') clean.colabUrl = body.colabUrl.trim();
   if (typeof body.elevenLabsApiKey === 'string' && body.elevenLabsApiKey.trim())
     clean.elevenLabsApiKey = body.elevenLabsApiKey.trim();
   if (typeof body.sunoApiUrl === 'string') clean.sunoApiUrl = body.sunoApiUrl.trim();
@@ -499,6 +536,13 @@ app.post('/api/settings/test-gemini', async (req, res) => {
   const settings = loadSettings();
   const keyToTest = (req.body?.geminiApiKey as string | undefined)?.trim() || settings.geminiApiKey;
   const result = await testGeminiConnection(keyToTest);
+  res.json(result);
+});
+
+app.post('/api/settings/test-colab', async (req, res) => {
+  const settings = loadSettings();
+  const urlToTest = (req.body?.colabUrl as string | undefined)?.trim() || settings.colabUrl;
+  const result = await testColabConnection(urlToTest);
   res.json(result);
 });
 
@@ -739,7 +783,31 @@ app.post('/api/tracks/:id/extend', (req, res) => {
               instruction || 'Enhance the chorus vocal emotion and add a richer instrumental solo.'
             }`;
 
-      if (effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2') {
+      if (effectiveProvider === 'colab-gpu') {
+        const styleTags = buildHeartMulaStyleTags({
+          genres: source.genres,
+          instruments: source.instruments,
+          voice: source.voice,
+          instrumentalOnly: source.instrumentalOnly,
+          description: `${source.description}. ${instruction}`,
+          lyrics: combinedLyrics,
+          isStory: source.isStory,
+          storyTone: source.storyTone,
+          durationSec: mode === 'extend' ? Math.min(300, source.duration + 60) : source.duration,
+        });
+        const colabRes = await generateWithColabAceStep(settings, {
+          styleTags,
+          lyrics: normalizeLyricsForHeartMula(combinedLyrics, source.instrumentalOnly),
+          durationSec: mode === 'extend' ? Math.min(300, source.duration + 60) : source.duration,
+          instrumentalOnly: source.instrumentalOnly,
+          format: settings.preferredAudioFormat,
+        });
+        audioBuffer = colabRes.audioBuffer;
+        audioFormat = colabRes.format;
+        duration = colabRes.estimatedDuration;
+        modelUsed = colabRes.modelUsed;
+        waveform = extractWaveformFromAudioBuffer(audioBuffer, 96);
+      } else if (effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2') {
         const hm = await generateMusicWithHeartMuLa(
           {
             genres: source.genres,

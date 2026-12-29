@@ -87,6 +87,13 @@ export const musicEngineService = {
     });
   },
 
+  testColabUrl(colabUrl?: string): Promise<{ ok: boolean; message: string; gpu?: string }> {
+    return apiRequest<{ ok: boolean; message: string; gpu?: string }>('/settings/test-colab', {
+      method: 'POST',
+      body: JSON.stringify({ colabUrl }),
+    });
+  },
+
   getTracks(): Promise<Track[]> {
     return apiRequest<Track[]>('/tracks');
   },

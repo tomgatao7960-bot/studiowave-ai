@@ -25,9 +25,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const [provider, setProvider] = useState<EngineProvider>('heartmula-v2');
+  const [provider, setProvider] = useState<EngineProvider>('colab-gpu');
   const [geminiKey, setGeminiKey] = useState('');
   const [hfToken, setHfToken] = useState('');
+  const [colabUrl, setColabUrl] = useState('');
   const [lyriaModel, setLyriaModel] = useState<LyriaModel>('lyria-4');
   const [preferredAudioFormat, setPreferredAudioFormat] = useState<AudioFormat>('mp3');
   const [autoCoverArt, setAutoCoverArt] = useState(true);
@@ -43,6 +44,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [testingColab, setTestingColab] = useState(false);
+  const [colabTestResult, setColabTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
     if (open && settings) {
@@ -53,12 +56,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setAutoAiSyncLyrics(settings.autoAiSyncLyrics);
       setSunoUrl(settings.sunoApiUrl || '');
       setCustomUrl(settings.customEndpointUrl || '');
+      setColabUrl(settings.colabUrl || '');
       setGeminiKey('');
       setHfToken('');
       setElevenLabsKey('');
       setSunoKey('');
       setCustomKey('');
       setTestResult(null);
+      setColabTestResult(null);
       setSaveError(null);
     }
   }, [open, settings]);
@@ -66,7 +71,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!open) return null;
 
   const missingKeyReason =
-    provider === 'gemini' && !geminiKey.trim() && !settings?.hasGeminiKey
+    provider === 'colab-gpu' && !colabUrl.trim()
+      ? 'Abra o Notebook do Colab, aperte Ctrl+F9 e cole o link https://....trycloudflare.com abaixo.'
+      : provider === 'gemini' && !geminiKey.trim() && !settings?.hasGeminiKey
       ? 'Cole sua chave GEMINI_API_KEY abaixo para ativar o Lyria 4.'
       : provider === 'elevenlabs' && !elevenLabsKey.trim() && !settings?.hasElevenLabsKey
       ? 'Cole sua ElevenLabs API Key abaixo para ativar este motor.'
@@ -76,6 +83,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       : provider === 'custom' && !customUrl.trim()
       ? 'Informe a URL do endpoint customizado abaixo.'
       : null;
+
+  const handleTestColab = async () => {
+    setTestingColab(true);
+    setColabTestResult(null);
+    try {
+      const res = await musicEngineService.testColabUrl(colabUrl.trim());
+      setColabTestResult(res);
+    } catch (err) {
+      setColabTestResult({ ok: false, message: (err as Error).message });
+    } finally {
+      setTestingColab(false);
+    }
+  };
 
   const handleTest = async () => {
     setTesting(true);
@@ -106,6 +126,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         autoAiSyncLyrics,
         geminiApiKey: geminiKey.trim() || undefined,
         hfToken: hfToken.trim() || undefined,
+        colabUrl: colabUrl.trim(),
         elevenLabsApiKey: elevenLabsKey.trim() || undefined,
         sunoApiUrl: sunoUrl.trim(),
         sunoApiKey: sunoKey.trim() || undefined,
@@ -157,19 +178,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {[
                 {
-                  id: 'heartmula' as const,
-                  name: 'HeartMuLa Oficial (Grátis • MP3)',
-                  desc: 'Servidor 1 • Canto real rápido com voz humana e instrumentos (sem chave)',
+                  id: 'colab-gpu' as const,
+                  name: '🚀 Google Colab GPU Grátis (ACE-Step 1.5)',
+                  desc: 'RECOMENDADO GRÁTIS • Até 5:00 em 48 kHz na GPU T4 sem cota diária e sem cartão',
                 },
                 {
                   id: 'heartmula-v2' as const,
                   name: 'HeartMuLa Servidor 2 (Grátis • WAV)',
-                  desc: 'Servidor 2 • Canto real em WAV estúdio de alta fidelidade (sem chave)',
+                  desc: 'Sem Colab • Canto real rápido (limite gratuito ~90s do Hugging Face)',
+                },
+                {
+                  id: 'heartmula' as const,
+                  name: 'HeartMuLa Oficial (Grátis • MP3)',
+                  desc: 'Sem Colab • Servidor público (limite de 2 músicas anônimas/dia)',
                 },
                 {
                   id: 'gemini' as const,
                   name: 'Google Gemini (Lyria 4 — Paid Tier)',
-                  desc: '48 kHz até 5 min + editar trechos (requer faturamento ativo; usa HeartMuLa se Free Tier)',
+                  desc: '48 kHz até 5 min + editar trechos (requer faturamento ativo no AI Studio)',
                 },
                 {
                   id: 'elevenlabs' as const,
@@ -179,12 +205,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {
                   id: 'suno-compatible' as const,
                   name: 'API Suno-Compatível / Custom',
-                  desc: 'Conecta gateways Suno ou servidores ACE-Step / YuE / DiffRhythm',
+                  desc: 'Conecta gateways Suno ou servidores locais ACE-Step / YuE',
                 },
                 {
                   id: 'demo' as const,
                   name: 'Modo Demonstração Offline',
-                  desc: 'Prévias instrumentais locais instantâneas (sem internet, sem fila)',
+                  desc: 'Prévias instrumentais locais instantâneas (sem internet)',
                 },
               ].map((opt) => {
                 const selected =
@@ -207,6 +233,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </div>
           </div>
+
+          {/* Google Colab GPU T4 (ACE-Step v1.5 XL Turbo) Panel */}
+          {provider === 'colab-gpu' && (
+            <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/[0.08] to-[#0D0D12] p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white">
+                    Google Colab GPU T4 (ACE-Step v1.5 XL Turbo — 100% Grátis)
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    1. Abra o notebook pronto → 2. Aperte <strong>Ctrl+F9</strong> → 3. Cole o link abaixo!
+                  </p>
+                </div>
+                <a
+                  href="https://colab.research.google.com/github/tomgatao7960-bot/studiowave-ai/blob/main/StudioWave_Motor_Colab_T4.ipynb"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-[#0D0D12] hover:brightness-110 shadow-md shadow-emerald-500/20"
+                >
+                  Abrir Notebook no Colab
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={colabUrl}
+                  onChange={(e) => setColabUrl(e.target.value)}
+                  placeholder="Cole aqui o link gerado pelo Colab (ex: https://xxxx.trycloudflare.com)"
+                  className="flex-1 rounded-xl border border-white/15 bg-[#16161F] px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:border-emerald-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={testingColab || !colabUrl.trim()}
+                  onClick={handleTestColab}
+                  className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-45"
+                >
+                  {testingColab ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Testar'}
+                </button>
+              </div>
+
+              {colabTestResult && (
+                <div
+                  className={`flex items-start gap-2 rounded-xl px-3 py-2 text-xs ${
+                    colabTestResult.ok
+                      ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
+                      : 'bg-rose-500/15 text-rose-200 border border-rose-500/35'
+                  }`}
+                >
+                  {colabTestResult.ok ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
+                  ) : (
+                    <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+                  )}
+                  <span>{colabTestResult.message}</span>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Free Hugging Face Token (Optional — boosts HeartMuLa ZeroGPU daily quota) */}
           {(provider === 'heartmula' || provider === 'heartmula-v2') && (

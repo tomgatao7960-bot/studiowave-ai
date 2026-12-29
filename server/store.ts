@@ -26,6 +26,7 @@ export function getDefaultSettings(): AppSettings {
     provider: 'heartmula-v2',
     geminiApiKey: envGemini,
     hfToken: process.env.HF_TOKEN?.trim() || '',
+    colabUrl: process.env.COLAB_GPU_URL?.trim() || '',
     lyriaModel: 'lyria-4',
     preferredAudioFormat: 'mp3',
     autoCoverArt: true,
@@ -84,10 +85,11 @@ export function getEffectiveProvider(settings: AppSettings): AppSettings['provid
   if (settings.provider === 'demo') return 'demo';
   if (settings.provider === 'heartmula') return 'heartmula';
   if (settings.provider === 'heartmula-v2') return 'heartmula-v2';
-  if (settings.provider === 'gemini' && !settings.geminiApiKey) return 'heartmula';
-  if (settings.provider === 'elevenlabs' && !settings.elevenLabsApiKey) return 'heartmula';
-  if (settings.provider === 'suno-compatible' && (!settings.sunoApiUrl || !settings.sunoApiKey)) return 'heartmula';
-  if (settings.provider === 'custom' && !settings.customEndpointUrl) return 'heartmula';
+  if (settings.provider === 'colab-gpu' && !settings.colabUrl) return 'heartmula-v2';
+  if (settings.provider === 'gemini' && !settings.geminiApiKey) return 'heartmula-v2';
+  if (settings.provider === 'elevenlabs' && !settings.elevenLabsApiKey) return 'heartmula-v2';
+  if (settings.provider === 'suno-compatible' && (!settings.sunoApiUrl || !settings.sunoApiKey)) return 'heartmula-v2';
+  if (settings.provider === 'custom' && !settings.customEndpointUrl) return 'heartmula-v2';
   return settings.provider;
 }
 
@@ -100,6 +102,7 @@ export function toPublicSettings(settings: AppSettings): PublicSettings {
     autoAiSyncLyrics: settings.autoAiSyncLyrics,
     sunoApiUrl: settings.sunoApiUrl,
     customEndpointUrl: settings.customEndpointUrl,
+    colabUrl: settings.colabUrl,
     hasGeminiKey: Boolean(settings.geminiApiKey),
     geminiKeyMasked: maskKey(settings.geminiApiKey),
     hasHfToken: Boolean(settings.hfToken),

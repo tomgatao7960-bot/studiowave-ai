@@ -419,7 +419,9 @@ export default function App() {
               StudioWave <span className="text-amber-400">AI</span>
             </div>
             <div className="text-[10px] text-emerald-300 font-medium">
-              {settings?.effectiveProvider === 'heartmula'
+              {settings?.effectiveProvider === 'colab-gpu'
+                ? 'Colab GPU • ACE-Step 1.5'
+                : settings?.effectiveProvider === 'heartmula'
                 ? 'HeartMuLa Oficial (MP3)'
                 : settings?.effectiveProvider === 'heartmula-v2'
                 ? 'HeartMuLa Servidor 2 (WAV)'
@@ -555,7 +557,9 @@ export default function App() {
                   <Zap className="h-3.5 w-3.5 shrink-0" />
                   {settings && settings.effectiveProvider !== 'demo'
                     ? `Motor: ${
-                        settings.effectiveProvider === 'heartmula'
+                        settings.effectiveProvider === 'colab-gpu'
+                          ? 'Colab GPU (ACE-Step 1.5)'
+                          : settings.effectiveProvider === 'heartmula'
                           ? 'HeartMuLa Oficial'
                           : settings.effectiveProvider === 'heartmula-v2'
                           ? 'HeartMuLa WAV'

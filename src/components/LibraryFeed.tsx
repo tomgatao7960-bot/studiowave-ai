@@ -283,7 +283,8 @@ export const LibraryFeed: React.FC<LibraryFeedProps> = ({
                         DEMO
                       </span>
                     )}
-                    {(track.provider === 'gemini' ||
+                    {(track.provider === 'colab-gpu' ||
+                      track.provider === 'gemini' ||
                       track.provider === 'heartmula' ||
                       track.provider === 'heartmula-v2') && (
                       <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">

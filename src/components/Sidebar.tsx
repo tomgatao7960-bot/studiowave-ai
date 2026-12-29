@@ -165,7 +165,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }`}
               />
               {isRealEngine
-                ? settings?.effectiveProvider === 'heartmula'
+                ? settings?.effectiveProvider === 'colab-gpu'
+                  ? 'Colab GPU • ACE-Step 1.5'
+                  : settings?.effectiveProvider === 'heartmula'
                   ? 'HeartMuLa Oficial (MP3)'
                   : settings?.effectiveProvider === 'heartmula-v2'
                   ? 'HeartMuLa Servidor 2 (WAV)'
@@ -178,10 +180,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
             {isRealEngine
-              ? settings?.effectiveProvider === 'heartmula'
-                ? 'Voz humana cantando + instrumentos reais ativos gratuitamente (zero Colab).'
-                : 'Voz humana realista 48 kHz + capas automáticas ativos (zero Colab).'
-              : 'Prévias instrumentais locais ativas. Selecione HeartMuLa AI ou Lyria 4.'}
+              ? settings?.effectiveProvider === 'colab-gpu'
+                ? 'GPU T4 do Colab ativa: músicas completas até 5:00 em 48 kHz grátis!'
+                : settings?.effectiveProvider === 'heartmula' || settings?.effectiveProvider === 'heartmula-v2'
+                ? 'Voz humana cantando + instrumentos reais ativos gratuitamente.'
+                : 'Voz humana realista 48 kHz + capas automáticas ativos.'
+              : 'Prévias instrumentais locais ativas. Selecione Colab GPU, HeartMuLa ou Lyria 4.'}
           </p>
           <button
             onClick={onOpenSettings}

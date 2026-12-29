@@ -1,4 +1,4 @@
-export type EngineProvider = 'heartmula' | 'heartmula-v2' | 'gemini' | 'demo' | 'elevenlabs' | 'suno-compatible' | 'custom';
+export type EngineProvider = 'colab-gpu' | 'heartmula' | 'heartmula-v2' | 'gemini' | 'demo' | 'elevenlabs' | 'suno-compatible' | 'custom';
 export type LyriaModel = 'lyria-4' | 'lyria-3.5' | 'lyria-3-clip-preview';
 export type AudioFormat = 'mp3' | 'wav';
 
@@ -85,6 +85,7 @@ export interface PublicSettings {
   autoAiSyncLyrics: boolean;
   sunoApiUrl: string;
   customEndpointUrl: string;
+  colabUrl: string;
   hasGeminiKey: boolean;
   geminiKeyMasked: string;
   hasHfToken: boolean;
@@ -98,6 +99,7 @@ export interface UpdateSettingsPayload {
   provider?: EngineProvider;
   geminiApiKey?: string;
   hfToken?: string;
+  colabUrl?: string;
   clearGeminiKey?: boolean;
   lyriaModel?: LyriaModel;
   preferredAudioFormat?: AudioFormat;
