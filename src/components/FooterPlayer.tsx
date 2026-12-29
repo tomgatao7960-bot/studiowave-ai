@@ -168,6 +168,10 @@ export const FooterPlayer: React.FC<FooterPlayerProps> = ({
                 <img
                   src={track.coverUrl}
                   alt={track.title}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = '/icons/icon-192.png';
+                  }}
                   className="h-10 w-10 md:h-12 md:w-12 shrink-0 rounded-xl border border-white/10 object-cover shadow-md"
                 />
                 <div className="min-w-0 flex-1">

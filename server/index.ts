@@ -222,13 +222,18 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
         durationSec: cappedDurationHint,
       });
       const cleanLyrics = normalizeLyricsForHeartMula(lyrics, instrumentalOnly);
-      const colabRes = await generateWithColabAceStep(settings, {
-        styleTags,
-        lyrics: cleanLyrics,
-        durationSec: cappedDurationHint,
-        instrumentalOnly,
-        format: audioFormat,
-      });
+      const colabRes = await generateWithColabAceStep(
+        settings,
+        {
+          styleTags,
+          lyrics: cleanLyrics,
+          durationSec: cappedDurationHint,
+          instrumentalOnly,
+          format: audioFormat,
+        },
+        (stageLabel, progress) =>
+          updateJob(jobId, { stageLabel, ...(progress !== undefined ? { progress } : {}) })
+      );
       audioBuffer = colabRes.audioBuffer;
       audioFormat = colabRes.format;
       duration = colabRes.estimatedDuration;
@@ -795,13 +800,18 @@ app.post('/api/tracks/:id/extend', (req, res) => {
           storyTone: source.storyTone,
           durationSec: mode === 'extend' ? Math.min(300, source.duration + 60) : source.duration,
         });
-        const colabRes = await generateWithColabAceStep(settings, {
-          styleTags,
-          lyrics: normalizeLyricsForHeartMula(combinedLyrics, source.instrumentalOnly),
-          durationSec: mode === 'extend' ? Math.min(300, source.duration + 60) : source.duration,
-          instrumentalOnly: source.instrumentalOnly,
-          format: settings.preferredAudioFormat,
-        });
+        const colabRes = await generateWithColabAceStep(
+          settings,
+          {
+            styleTags,
+            lyrics: normalizeLyricsForHeartMula(combinedLyrics, source.instrumentalOnly),
+            durationSec: mode === 'extend' ? Math.min(300, source.duration + 60) : source.duration,
+            instrumentalOnly: source.instrumentalOnly,
+            format: settings.preferredAudioFormat,
+          },
+          (stageLabel, progress) =>
+            updateJob(jobId, { stageLabel, ...(progress !== undefined ? { progress } : {}) })
+        );
         audioBuffer = colabRes.audioBuffer;
         audioFormat = colabRes.format;
         duration = colabRes.estimatedDuration;

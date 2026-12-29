@@ -221,6 +221,7 @@ export async function testColabConnection(
 
 /**
  * Native Google Colab GPU T4 (ACE-Step v1.5 XL Turbo, 48kHz stereo, up to 5:00) engine!
+ * Uses async /jobs + polling to completely eliminate Cloudflare 100s HTTP 524 timeouts!
  */
 export async function generateWithColabAceStep(
   settings: AppSettings,
@@ -230,7 +231,8 @@ export async function generateWithColabAceStep(
     durationSec: number;
     instrumentalOnly: boolean;
     format?: AudioFormat;
-  }
+  },
+  onProgress?: (label: string, progress?: number) => void
 ): Promise<ExternalAudioResult> {
   const base = normalizeColabBaseUrl(settings.colabUrl || '');
   if (!base) {
@@ -240,23 +242,103 @@ export async function generateWithColabAceStep(
   const cappedDuration = Math.max(30, Math.min(300, Math.round(params.durationSec || 150)));
   const wantedFormat: AudioFormat = params.format || settings.preferredAudioFormat || 'mp3';
 
+  const bodyJson = JSON.stringify({
+    style: params.styleTags,
+    prompt: params.styleTags,
+    lyrics: params.lyrics,
+    durationSec: cappedDuration,
+    instrumentalOnly: params.instrumentalOnly,
+    format: wantedFormat,
+  });
+
+  // 1. Try Async Queue (/jobs) first — completely immune to Cloudflare 100s HTTP 524 timeout!
+  const jobStart = await fetch(`${base}/jobs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: bodyJson,
+    signal: AbortSignal.timeout(25_000),
+  });
+
+  if (jobStart.ok) {
+    const { jobId } = (await jobStart.json()) as { jobId?: string };
+    if (!jobId) {
+      throw new Error('Servidor Colab não retornou jobId.');
+    }
+
+    // Poll every 3 seconds (up to 10 minutes max) — each poll takes < 100ms through Cloudflare!
+    const startedAt = Date.now();
+    let finalDuration = cappedDuration;
+    while (Date.now() - startedAt < 600_000) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const pollRes = await fetch(`${base}/jobs/${jobId}`, { signal: AbortSignal.timeout(20_000) });
+      if (!pollRes.ok) {
+        // Transient Cloudflare hiccup — keep polling unless 404
+        if (pollRes.status === 404) {
+          throw new Error('Sessão do Colab foi reiniciada durante a geração. Tente novamente.');
+        }
+        continue;
+      }
+      const st = (await pollRes.json()) as {
+        status: string;
+        elapsedSec?: number;
+        duration?: number;
+        error?: string;
+      };
+      const elapsed = Math.round(st.elapsedSec || (Date.now() - startedAt) / 1000);
+      const estPct = Math.min(82, 42 + Math.round((elapsed / Math.max(45, cappedDuration * 0.55)) * 38));
+      onProgress?.(`GPU T4 compondo música 48 kHz (${elapsed}s decorridos)...`, estPct);
+
+      if (st.status === 'failed') {
+        throw new Error(`Erro na GPU T4 do Colab: ${st.error || 'Falha interna'}`);
+      }
+      if (st.status === 'completed') {
+        finalDuration = Math.min(300, st.duration || cappedDuration);
+        break;
+      }
+    }
+
+    onProgress?.('Baixando master 48 kHz pronto do Colab...', 86);
+    const audioRes = await fetch(`${base}/jobs/${jobId}/audio`, {
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!audioRes.ok) {
+      throw new Error(`Falha ao baixar áudio do Colab (HTTP ${audioRes.status}).`);
+    }
+
+    const contentType = audioRes.headers.get('content-type') || '';
+    const headerDur = Number(audioRes.headers.get('x-duration-seconds') || finalDuration);
+    const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
+    if (audioBuffer.length < 4096) {
+      throw new Error('Áudio retornado pelo Colab GPU está vazio.');
+    }
+
+    const actualFormat: AudioFormat = contentType.includes('wav') ? 'wav' : 'mp3';
+    return {
+      audioBuffer,
+      format: actualFormat,
+      estimatedDuration: Math.min(300, headerDur || finalDuration),
+      modelUsed: 'Colab GPU • ACE-Step v1.5',
+    };
+  }
+
+  // 2. Fallback for older Colab v1 notebook (404 on /jobs) -> /generate
   const res = await fetch(`${base}/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      style: params.styleTags,
-      prompt: params.styleTags,
-      lyrics: params.lyrics,
-      durationSec: cappedDuration,
-      instrumentalOnly: params.instrumentalOnly,
-      format: wantedFormat,
-    }),
+    body: bodyJson,
     signal: AbortSignal.timeout(300_000),
   });
 
+  if (res.status === 524) {
+    throw new Error(
+      'Timeout 524 do Cloudflare: seu Colab ainda está na versão v1 do notebook. Reabra o link do Notebook atualizado no Colab e aperte Ctrl+F9 (a v2 usa fila assíncrona sem limite de 100s!).'
+    );
+  }
+
   if (!res.ok) {
     const errTxt = await res.text().catch(() => res.statusText);
-    throw new Error(`Motor Colab GPU (${res.status}): ${errTxt.slice(0, 220)}`);
+    const cleanErr = errTxt.includes('<html') ? `HTTP ${res.status} (timeout/proxy)` : errTxt.slice(0, 220);
+    throw new Error(`Motor Colab GPU (${res.status}): ${cleanErr}`);
   }
 
   const contentType = res.headers.get('content-type') || '';

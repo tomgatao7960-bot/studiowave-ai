@@ -236,6 +236,10 @@ export const LibraryFeed: React.FC<LibraryFeedProps> = ({
                   <img
                     src={track.coverUrl}
                     alt={track.title}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = '/icons/icon-192.png';
+                    }}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   <div
