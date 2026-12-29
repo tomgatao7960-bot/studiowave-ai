@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Track } from '../types/music';
 
-export function useAudioPlayer(tracks: Track[]) {
+export function useAudioPlayer(tracks: Track[], maxPlaySeconds?: number) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const maxPlayRef = useRef<number | undefined>(maxPlaySeconds);
+  maxPlayRef.current = maxPlaySeconds;
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -26,10 +28,20 @@ export function useAudioPlayer(tracks: Track[]) {
     audio.volume = volume;
     audioRef.current = audio;
 
-    const onTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
+    const onTimeUpdate = () => {
+      const limit = maxPlayRef.current ? Math.min(300, maxPlayRef.current) : 300;
+      if (audio.currentTime >= limit) {
+        audio.pause();
+        audio.currentTime = limit;
+        setCurrentTime(limit);
+        return;
+      }
+      setCurrentTime(audio.currentTime || 0);
+    };
     const onLoadedMetadata = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        setDuration(audio.duration);
+        const limit = maxPlayRef.current ? Math.min(300, maxPlayRef.current) : 300;
+        setDuration(Math.min(audio.duration, limit));
       }
     };
     const onPlay = () => setIsPlaying(true);

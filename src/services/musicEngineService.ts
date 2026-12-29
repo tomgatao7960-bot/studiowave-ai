@@ -144,6 +144,7 @@ export const musicEngineService = {
     voice?: Partial<VoiceConfig>;
     instrumentalOnly?: boolean;
     negativePrompt?: string;
+    durationHint?: number;
     audioFormat?: AudioFormat;
     storyText?: string;
     storyTone?: string;
@@ -151,7 +152,12 @@ export const musicEngineService = {
   }): Promise<GenerationJob> {
     return apiRequest<GenerationJob>('/generate', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        durationHint: payload.durationHint
+          ? Math.max(30, Math.min(300, payload.durationHint))
+          : 300,
+      }),
     });
   },
 
@@ -163,11 +169,17 @@ export const musicEngineService = {
     instruments: string[];
     voice: Partial<VoiceConfig>;
     negativePrompt?: string;
+    durationHint?: number;
     chapters: SagaChapterPlan[];
   }): Promise<{ sagaId: string; jobs: GenerationJob[] }> {
     return apiRequest<{ sagaId: string; jobs: GenerationJob[] }>('/story/generate-saga', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        durationHint: payload.durationHint
+          ? Math.max(30, Math.min(300, payload.durationHint))
+          : 300,
+      }),
     });
   },
 

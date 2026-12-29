@@ -154,7 +154,10 @@ export function buildHeartMulaStyleTags(req: HeartMulaRequest): string {
     tokens.push('cinematic narrative storytelling song');
   }
 
-  // Keep concise & clean for HeartMuLa's conditioner (~380 chars max)
+  const cappedSec = Math.max(30, Math.min(300, req.durationSec || 180));
+  tokens.push(`duration up to ${cappedSec} seconds, max 5 minutes`);
+
+  // Keep concise & clean for HeartMuLa's conditioner (~420 chars max)
   return tokens.join(', ').slice(0, 420);
 }
 
@@ -317,7 +320,7 @@ export async function generateMusicWithHeartMuLa(
         callGradioSpace('https://mrfakename-heartmula.hf.space', 'generate_music', [
           lyrics,
           styleTags,
-          Math.max(45, Math.min(210, req.durationSec || (req.isStory ? 135 : 95))),
+          Math.max(30, Math.min(240, req.durationSec || (req.isStory ? 180 : 120))),
           1.0,
           50,
           1.5,

@@ -134,6 +134,8 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       instruments = ['Violão de Aço', 'Piano de Cauda', 'Baixo Elétrico', 'Bateria Acústica'];
     }
 
+    const cappedDurationHint = Math.max(30, Math.min(300, Number(payload.durationHint || 180)));
+
     const technicalPrompt = buildOptimizedMusicPrompt({
       title,
       description,
@@ -148,7 +150,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       sagaTitle: payload.sagaTitle,
       chapterNumber: payload.chapterNumber,
       totalChapters: payload.totalChapters,
-      durationHint: payload.durationHint,
+      durationHint: cappedDurationHint,
     });
 
     // STEP 2: Audio Generation
@@ -185,7 +187,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
           lyrics,
           isStory: payload.mode === 'story',
           storyTone: payload.storyTone,
-          durationSec: payload.durationHint,
+          durationSec: cappedDurationHint,
         },
         (stageLabel) => updateJob(jobId, { progress: 62, stageLabel })
       );
@@ -225,7 +227,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
             lyrics,
             isStory: payload.mode === 'story',
             storyTone: payload.storyTone,
-            durationSec: payload.durationHint,
+            durationSec: cappedDurationHint,
           },
           (stageLabel) => updateJob(jobId, { progress: 68, stageLabel })
         );
@@ -237,7 +239,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
         waveform = extractWaveformFromAudioBuffer(audioBuffer, 96);
       }
     } else if (effectiveProvider === 'elevenlabs') {
-      const elRes = await generateWithElevenLabs(settings, technicalPrompt, (payload.durationHint || 120) * 1000);
+      const elRes = await generateWithElevenLabs(settings, technicalPrompt, Math.min(300, cappedDurationHint) * 1000);
       audioBuffer = elRes.audioBuffer;
       audioFormat = elRes.format;
       duration = elRes.estimatedDuration;
@@ -543,6 +545,7 @@ app.post('/api/story/generate-saga', (req, res) => {
     voice,
     negativePrompt,
     chapters,
+    durationHint,
   } = req.body as {
     sagaTitle: string;
     storyText: string;
@@ -552,6 +555,7 @@ app.post('/api/story/generate-saga', (req, res) => {
     voice: Partial<VoiceConfig>;
     negativePrompt?: string;
     chapters: SagaChapterPlan[];
+    durationHint?: number;
   };
 
   if (!Array.isArray(chapters) || chapters.length === 0) {
@@ -598,6 +602,7 @@ app.post('/api/story/generate-saga', (req, res) => {
         instruments,
         voice,
         negativePrompt,
+        durationHint: Math.max(30, Math.min(300, Number(durationHint || 180))),
       });
     }
   })();

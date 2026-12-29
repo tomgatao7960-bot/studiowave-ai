@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AutoModeView } from './components/AutoModeView';
 import { CustomFormState, CustomModeView } from './components/CustomModeView';
+import { DurationTimerButton, formatTimerSeconds } from './components/DurationTimerButton';
 import { ExploreStylesView } from './components/ExploreStylesView';
 import { ExtendEditModal } from './components/ExtendEditModal';
 import { FooterPlayer } from './components/FooterPlayer';
@@ -50,6 +51,8 @@ export default function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
+  const [maxDurationSec, setMaxDurationSec] = useState<number>(300); // Hard cap: max 5:00 (300s)
+  const [enforcePlayerCap, setEnforcePlayerCap] = useState<boolean>(true);
   const [extendTarget, setExtendTarget] = useState<{ track: Track; action: 'extend' | 'edit' } | null>(null);
   const [toast, setToast] = useState<{ text: string; tone?: 'amber' | 'emerald' | 'rose' } | null>(null);
 
@@ -80,7 +83,7 @@ export default function App() {
     negativePrompt: 'sem autotune excessivo, sem voz metálica',
   });
 
-  const player = useAudioPlayer(tracks);
+  const player = useAudioPlayer(tracks, enforcePlayerCap ? maxDurationSec : 300);
 
   const showToast = useCallback((text: string, tone: 'amber' | 'emerald' | 'rose' = 'amber') => {
     setToast({ text, tone });
@@ -169,11 +172,13 @@ export default function App() {
             instruments: opts.concept.instruments,
             voice: opts.concept.voice,
             negativePrompt: opts.concept.negativePrompt,
+            durationHint: maxDurationSec,
           })
         : await musicEngineService.startGeneration({
             mode: 'auto',
             prompt: opts.moodHint || undefined,
             voice: { language: opts.language },
+            durationHint: maxDurationSec,
           });
       setJobs((prev) => [job, ...prev]);
       showToast('Produção automática iniciada! Acompanhe no painel direito.', 'amber');
@@ -213,6 +218,7 @@ export default function App() {
         voice: customForm.voice,
         instrumentalOnly: customForm.instrumentalOnly,
         negativePrompt: customForm.negativePrompt.trim() || undefined,
+        durationHint: maxDurationSec,
       });
       setJobs((prev) => [job, ...prev]);
       showToast('Sua música entrou em produção no estúdio!', 'amber');
@@ -246,6 +252,7 @@ export default function App() {
         instruments: payload.instruments,
         voice: payload.voice,
         negativePrompt: payload.negativePrompt,
+        durationHint: maxDurationSec,
       });
       setJobs((prev) => [job, ...prev]);
       showToast('Sua História Cantada entrou em produção!', 'amber');
@@ -268,7 +275,10 @@ export default function App() {
   }) => {
     setIsSubmitting(true);
     try {
-      const res = await musicEngineService.startStorySaga(payload);
+      const res = await musicEngineService.startStorySaga({
+        ...payload,
+        durationHint: maxDurationSec,
+      });
       setJobs((prev) => [...res.jobs, ...prev]);
       showToast(`Saga "${payload.sagaTitle}" (${res.jobs.length} capítulos) iniciada!`, 'emerald');
     } catch (err) {
@@ -312,6 +322,7 @@ export default function App() {
           timbre: recipe.voiceTimbre,
           emotion: recipe.emotion,
         },
+        durationHint: maxDurationSec,
       });
       setJobs((prev) => [job, ...prev]);
       showToast(`Gerando música no estilo "${recipe.name}"...`, 'amber');
@@ -416,6 +427,16 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-1.5">
+          <DurationTimerButton
+            maxDurationSec={maxDurationSec}
+            onChange={(sec) => {
+              const clamped = Math.max(30, Math.min(300, sec));
+              setMaxDurationSec(clamped);
+              showToast(`Temporizador ajustado: música de no máximo ${formatTimerSeconds(clamped)}.`, 'amber');
+            }}
+            enforcePlayerCap={enforcePlayerCap}
+            onToggleEnforceCap={setEnforcePlayerCap}
+          />
           <button
             type="button"
             onClick={() => setInstallOpen(true)}
@@ -507,27 +528,39 @@ export default function App() {
                 </div>
               )}
 
-              {/* Engine Mode Pill */}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
-                  settings && settings.effectiveProvider !== 'demo'
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15'
-                    : 'border-amber-500/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
-                }`}
-              >
-                <Zap className="h-3.5 w-3.5 shrink-0" />
-                {settings && settings.effectiveProvider !== 'demo'
-                  ? `Motor Real: ${
-                      settings.effectiveProvider === 'heartmula'
-                        ? 'HeartMuLa AI (Canto Real)'
-                        : settings.effectiveProvider === 'gemini'
-                        ? settings.lyriaModel
-                        : settings.effectiveProvider
-                    }`
-                  : 'Modo Demo • Ativar Canto Real'}
-              </button>
+              {/* Right Controls: 5-Min Max Timer + Engine Mode Pill */}
+              <div className="flex items-center gap-2">
+                <DurationTimerButton
+                  maxDurationSec={maxDurationSec}
+                  onChange={(sec) => {
+                    const clamped = Math.max(30, Math.min(300, sec));
+                    setMaxDurationSec(clamped);
+                    showToast(`Temporizador ajustado: música de no máximo ${formatTimerSeconds(clamped)}.`, 'amber');
+                  }}
+                  enforcePlayerCap={enforcePlayerCap}
+                  onToggleEnforceCap={setEnforcePlayerCap}
+                />
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
+                    settings && settings.effectiveProvider !== 'demo'
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15'
+                      : 'border-amber-500/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5 shrink-0" />
+                  {settings && settings.effectiveProvider !== 'demo'
+                    ? `Motor Real: ${
+                        settings.effectiveProvider === 'heartmula'
+                          ? 'HeartMuLa AI (Canto Real)'
+                          : settings.effectiveProvider === 'gemini'
+                          ? settings.lyriaModel
+                          : settings.effectiveProvider
+                      }`
+                    : 'Modo Demo • Ativar Canto Real'}
+                </button>
+              </div>
             </header>
 
             {/* Scrollable Creation Workspace */}
