@@ -183,6 +183,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       negativePrompt,
       isStory: payload.mode === 'story',
       storyTone: payload.storyTone,
+      storyArrangement: payload.storyArrangement,
       sagaTitle: payload.sagaTitle,
       chapterNumber: payload.chapterNumber,
       totalChapters: payload.totalChapters,
@@ -226,9 +227,14 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
         lyrics,
         isStory: payload.mode === 'story',
         storyTone: payload.storyTone,
+        storyArrangement: payload.storyArrangement,
         durationSec: cappedDurationHint,
       });
-      const cleanLyrics = normalizeLyricsForHeartMula(lyrics, instrumentalOnly);
+      const cleanLyrics = normalizeLyricsForHeartMula(
+        lyrics,
+        instrumentalOnly,
+        payload.mode === 'story' ? payload.storyArrangement || 'cinematic' : undefined
+      );
       const colabRes = await generateWithColabAceStep(
         settings,
         {
@@ -257,6 +263,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
           lyrics,
           isStory: payload.mode === 'story',
           storyTone: payload.storyTone,
+          storyArrangement: payload.storyArrangement,
           durationSec: cappedDurationHint,
         },
         (stageLabel) => updateJob(jobId, { progress: 62, stageLabel }),
@@ -471,6 +478,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       chapterNumber: payload.chapterNumber,
       totalChapters: payload.totalChapters,
       storyTone: payload.storyTone,
+      storyArrangement: payload.storyArrangement,
       originalStory: payload.storyText,
     };
 
@@ -647,6 +655,7 @@ app.post('/api/story/generate-saga', (req, res) => {
     sagaTitle,
     storyText,
     storyTone,
+    storyArrangement,
     genres,
     instruments,
     voice,
@@ -657,6 +666,7 @@ app.post('/api/story/generate-saga', (req, res) => {
     sagaTitle: string;
     storyText: string;
     storyTone: string;
+    storyArrangement?: 'cinematic' | 'intimate' | 'groove';
     genres: string[];
     instruments: string[];
     voice: Partial<VoiceConfig>;
@@ -704,6 +714,7 @@ app.post('/api/story/generate-saga', (req, res) => {
         prompt: `${ch.summary}. Arco emocional: ${ch.emotionalArc}.`,
         storyText,
         storyTone,
+        storyArrangement,
         lyrics: ch.lyrics,
         genres,
         instruments,

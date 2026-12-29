@@ -155,6 +155,7 @@ export const musicEngineService = {
     audioFormat?: AudioFormat;
     storyText?: string;
     storyTone?: string;
+    storyArrangement?: 'cinematic' | 'intimate' | 'groove';
     storyMode?: 'single' | 'saga';
   }): Promise<GenerationJob> {
     return apiRequest<GenerationJob>('/generate', {
@@ -172,6 +173,7 @@ export const musicEngineService = {
     sagaTitle: string;
     storyText: string;
     storyTone: string;
+    storyArrangement?: 'cinematic' | 'intimate' | 'groove';
     genres: string[];
     instruments: string[];
     voice: Partial<VoiceConfig>;

@@ -48,6 +48,7 @@ export interface BuildPromptInput {
   negativePrompt?: string;
   isStory?: boolean;
   storyTone?: string;
+  storyArrangement?: 'cinematic' | 'intimate' | 'groove';
   sagaTitle?: string;
   chapterNumber?: number;
   totalChapters?: number;
@@ -185,8 +186,14 @@ export function buildOptimizedMusicPrompt(input: BuildPromptInput): string {
       input.sagaTitle && input.chapterNumber
         ? ` This is Chapter ${input.chapterNumber} of ${input.totalChapters || '?'} in the musical saga "${input.sagaTitle}". Maintain consistent vocal identity and signature instrumentation.`
         : '';
+    const arrGuidance =
+      input.storyArrangement === 'intimate'
+        ? 'Keep instruments delicate, spacious, and tightly responsive to every vocal breath so the sung narrative is effortlessly intelligible.'
+        : input.storyArrangement === 'groove'
+        ? 'Lock the drums, bass, and melodic instruments tightly to the vocal rhythmic phrasing from start to finish.'
+        : 'Align instrumental dynamics tightly with the vocal arc: sparse intimate accompaniment during storytelling verses, swelling harmoniously in unison with the voice on choruses and bridge climax, resolving gently on the outro.';
     parts.push(
-      `Narrative sung story (${input.storyTone || 'Emocionante / Cinematográfico'}): deliver the lyrics like a captivating, emotionally clear sung story with vivid musical storytelling.${sagaNote}`
+      `Narrative sung story (${input.storyTone || 'Emocionante / Cinematográfico'}): deliver the lyrics like a captivating, emotionally clear sung story with vivid musical storytelling. ${arrGuidance}${sagaNote}`
     );
   }
 

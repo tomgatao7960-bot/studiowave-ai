@@ -259,6 +259,7 @@ export default function App() {
     title: string;
     storyText: string;
     storyTone: string;
+    storyArrangement: 'cinematic' | 'intimate' | 'groove';
     lyrics: string;
     genres: string[];
     instruments: string[];
@@ -273,6 +274,7 @@ export default function App() {
         title: payload.title || undefined,
         storyText: payload.storyText,
         storyTone: payload.storyTone,
+        storyArrangement: payload.storyArrangement,
         lyrics: payload.lyrics || undefined,
         genres: payload.genres,
         instruments: payload.instruments,
@@ -293,6 +295,7 @@ export default function App() {
     sagaTitle: string;
     storyText: string;
     storyTone: string;
+    storyArrangement: 'cinematic' | 'intimate' | 'groove';
     genres: string[];
     instruments: string[];
     voice: VoiceConfig;

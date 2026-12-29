@@ -398,8 +398,10 @@ Em ${genresText}, nossa canção vai ecoar
     const ai = createClient(settings.geminiApiKey);
     const storyInstruction = params.isStory
       ? `IMPORTANTE — MODO HISTÓRIA CANTADA (${params.storyTone || 'Emocionante'}):
-Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA, preservando os personagens, nomes, acontecimentos, virada emocional e desfecho da história!
-Use uma progressão clara de enredo entre [Verso 1] (cenário/personagens), [Refrão] (tema central), [Verso 2] (conflito/jornada), [Ponte] (clímax emocionante) e [Final] (desfecho memorável).`
+Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA com ALINHAMENTO MUSICAL IMPECÁVEL entre a voz e o arranjo instrumental:
+- Preserve personagens, nomes, virada emocional e desfecho da história;
+- Use MÉTRICA CANTÁVEL RÍGIDA (versos equilibrados de 8 a 12 sílabas poéticas em estrofes regulares de 4 linhas — nunca escreva frases longas em prosa!) para que a voz encaixe no tempo exato dos instrumentos sem atropelar o compasso;
+- Estruture a dinâmica da narrativa com [Intro], [Verso 1] (abertura íntima), [Pré-Refrão] (crescendo), [Refrão] (tema central marcante), [Verso 2] (virada da história), [Solo Instrumental], [Ponte] (clímax emocionante), [Refrão] e [Outro] (desfecho suave).`
       : `Escreva uma letra profissional, poética, natural de cantar (métrica musical real, rimas orgânicas e refrão chiclete).`;
 
     const isComedy =

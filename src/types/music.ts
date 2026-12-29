@@ -52,6 +52,7 @@ export interface Track {
   chapterNumber?: number;
   totalChapters?: number;
   storyTone?: string;
+  storyArrangement?: 'cinematic' | 'intimate' | 'groove';
   originalStory?: string;
 }
 

@@ -23,6 +23,7 @@ interface StoryModeViewProps {
     title: string;
     storyText: string;
     storyTone: string;
+    storyArrangement: 'cinematic' | 'intimate' | 'groove';
     lyrics: string;
     genres: string[];
     instruments: string[];
@@ -33,6 +34,7 @@ interface StoryModeViewProps {
     sagaTitle: string;
     storyText: string;
     storyTone: string;
+    storyArrangement: 'cinematic' | 'intimate' | 'groove';
     genres: string[];
     instruments: string[];
     voice: VoiceConfig;
@@ -51,6 +53,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
   const [title, setTitle] = useState('');
   const [storyText, setStoryText] = useState('');
   const [storyTone, setStoryTone] = useState(STORY_TONES[0].id);
+  const [storyArrangement, setStoryArrangement] = useState<'cinematic' | 'intimate' | 'groove'>('cinematic');
   const [chapterCount, setChapterCount] = useState(3);
   const [genres, setGenres] = useState<string[]>(['MPB', 'Acústico/Unplugged']);
   const [instruments, setInstruments] = useState<string[]>([
@@ -265,6 +268,56 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
             })}
           </div>
         </div>
+
+        {/* Vocal + Instrumental Alignment Mode */}
+        <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+              🎛️ Alinhamento Vocal + Instrumentos
+            </span>
+            <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+              Sincronia de Estúdio Ativa
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+            {(
+              [
+                {
+                  id: 'cinematic' as const,
+                  label: 'Crescendo Cinematográfico',
+                  desc: 'Verso suave dando espaço à voz, refrão e clímax explosivos juntos',
+                },
+                {
+                  id: 'intimate' as const,
+                  label: 'Voz em Primeiro Plano',
+                  desc: 'Arranjo delicado respirando junto com cada frase cantada',
+                },
+                {
+                  id: 'groove' as const,
+                  label: 'Banda Completa Travada',
+                  desc: 'Ritmo, baixo e instrumentos colados no tempo da voz do início ao fim',
+                },
+              ] as const
+            ).map((opt) => {
+              const active = storyArrangement === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setStoryArrangement(opt.id)}
+                  className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                    active
+                      ? 'border-amber-400/60 bg-amber-500/15 text-amber-100'
+                      : 'border-white/[0.07] bg-[#0D0D12]/80 text-zinc-300 hover:border-white/20'
+                  }`}
+                >
+                  <div className="text-xs font-semibold">{opt.label}</div>
+                  <div className="mt-0.5 text-[10px] text-zinc-400 leading-snug">{opt.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Collapsible Musical DNA (Genres, Voice, Instruments) */}
@@ -348,6 +401,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
                 title: title.trim(),
                 storyText: storyText.trim(),
                 storyTone,
+                storyArrangement,
                 lyrics: singleLyrics.trim(),
                 genres,
                 instruments,
@@ -434,6 +488,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
                     sagaTitle: title.trim() || sagaPlan.sagaTitle,
                     storyText: storyText.trim(),
                     storyTone,
+                    storyArrangement,
                     genres: sagaPlan.musicalDna.genres.length ? sagaPlan.musicalDna.genres : genres,
                     instruments: sagaPlan.musicalDna.instruments.length
                       ? sagaPlan.musicalDna.instruments

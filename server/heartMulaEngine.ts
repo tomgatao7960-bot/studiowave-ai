@@ -114,6 +114,7 @@ export interface HeartMulaRequest {
   lyrics: string;
   isStory?: boolean;
   storyTone?: string;
+  storyArrangement?: 'cinematic' | 'intimate' | 'groove';
   durationSec?: number;
 }
 
@@ -163,14 +164,27 @@ export function buildHeartMulaStyleTags(req: HeartMulaRequest): string {
   }
 
   if (req.isStory) {
-    tokens.push('cinematic narrative storytelling song');
+    const arr = req.storyArrangement || 'cinematic';
+    if (arr === 'intimate') {
+      tokens.push(
+        'cinematic narrative storytelling song, crystal-clear lead vocal front and center, delicate sparse instruments breathing in sync with vocal phrasing, cohesive harmonic accompaniment, clean studio mix'
+      );
+    } else if (arr === 'groove') {
+      tokens.push(
+        'cinematic narrative storytelling song, tightly locked rhythmic groove between band and vocal melody, unified dynamic phrasing, crisp studio mix'
+      );
+    } else {
+      tokens.push(
+        'cinematic narrative storytelling song, tightly aligned vocal and instrumental dynamics, soft intimate accompaniment on verses swelling in unison with vocals into rich full-band choruses and emotional climax, clear front-and-center voice, cohesive studio arrangement'
+      );
+    }
   }
 
-  const cappedSec = Math.max(30, Math.min(300, req.durationSec || 180));
-  tokens.push(`duration up to ${cappedSec} seconds, max 5 minutes`);
+  const cappedSec = Math.max(30, Math.min(600, req.durationSec || 180));
+  tokens.push(`duration up to ${cappedSec} seconds`);
 
-  // Keep concise & clean for HeartMuLa's conditioner (~420 chars max)
-  return tokens.join(', ').slice(0, 420);
+  // Keep concise & clean for ACE-Step 1.5 / HeartMuLa conditioner (~600 chars max)
+  return tokens.join(', ').slice(0, 620);
 }
 
 /**
@@ -178,13 +192,19 @@ export function buildHeartMulaStyleTags(req: HeartMulaRequest): string {
  * to standard English structural markers HeartMuLa follows cleanly,
  * while stripping parenthetical stage directions so the singer doesn't sing "(Violão dedilhado)".
  */
-export function normalizeLyricsForHeartMula(rawLyrics: string, instrumentalOnly: boolean): string {
+export function normalizeLyricsForHeartMula(
+  rawLyrics: string,
+  instrumentalOnly: boolean,
+  storyArrangement?: 'cinematic' | 'intimate' | 'groove'
+): string {
   if (instrumentalOnly) {
     return '[Intro]\n[Instrumental]\n[Verse]\n[Chorus]\n[Outro]';
   }
 
   const lines = rawLyrics.split(/\r?\n/);
   const cleaned: string[] = [];
+  const isCinematicStory = storyArrangement === 'cinematic';
+  const isIntimateStory = storyArrangement === 'intimate';
 
   for (const raw of lines) {
     const line = raw.trim();
@@ -198,15 +218,33 @@ export function normalizeLyricsForHeartMula(rawLyrics: string, instrumentalOnly:
     const tagMatch = line.match(/^\[([^\]]+)\]$/);
     if (tagMatch) {
       const inner = tagMatch[1].toLowerCase();
-      if (inner.includes('intro')) cleaned.push('[Intro]');
-      else if (inner.includes('pré-refrão') || inner.includes('pre-refrao') || inner.includes('prechorus'))
-        cleaned.push('[Prechorus]');
-      else if (inner.includes('refrão') || inner.includes('refrao') || inner.includes('chorus'))
-        cleaned.push('[Chorus]');
-      else if (inner.includes('ponte') || inner.includes('bridge')) cleaned.push('[Bridge]');
-      else if (inner.includes('solo') || inner.includes('instrumental')) cleaned.push('[Instrumental]');
-      else if (inner.includes('outro') || inner.includes('final')) cleaned.push('[Outro]');
-      else cleaned.push('[Verse]');
+      if (inner.includes('intro')) {
+        cleaned.push(isCinematicStory || isIntimateStory ? '[Intro - gentle warm instrumental theme]' : '[Intro]');
+      } else if (inner.includes('pré-refrão') || inner.includes('pre-refrao') || inner.includes('prechorus')) {
+        cleaned.push(isCinematicStory ? '[Pre-Chorus - instruments building with vocal]' : '[Prechorus]');
+      } else if (inner.includes('refrão') || inner.includes('refrao') || inner.includes('chorus')) {
+        cleaned.push(
+          isCinematicStory
+            ? '[Chorus - full lush arrangement locked with vocal]'
+            : isIntimateStory
+            ? '[Chorus - warm harmonious accompaniment]'
+            : '[Chorus]'
+        );
+      } else if (inner.includes('ponte') || inner.includes('bridge')) {
+        cleaned.push(isCinematicStory ? '[Bridge - emotional climax instruments swelling with vocal]' : '[Bridge]');
+      } else if (inner.includes('solo') || inner.includes('instrumental')) {
+        cleaned.push('[Instrumental]');
+      } else if (inner.includes('outro') || inner.includes('final')) {
+        cleaned.push(isCinematicStory || isIntimateStory ? '[Outro - soft warm resolution]' : '[Outro]');
+      } else {
+        cleaned.push(
+          isCinematicStory
+            ? '[Verse - soft intimate accompaniment clear vocal]'
+            : isIntimateStory
+            ? '[Verse - delicate sparse accompaniment]'
+            : '[Verse]'
+        );
+      }
       continue;
     }
 
@@ -217,7 +255,7 @@ export function normalizeLyricsForHeartMula(rawLyrics: string, instrumentalOnly:
   if (!joined) {
     return '[Verse]\nUma nova canção nasce agora\n[Chorus]\nCantando com emoção e verdade';
   }
-  return joined.slice(0, 2200);
+  return joined.slice(0, 4800);
 }
 
 function parseGradioSseComplete(sseText: string): unknown[] | null {
