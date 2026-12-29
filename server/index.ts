@@ -58,6 +58,7 @@ import {
   generateMusicWithHeartMuLa,
   normalizeLyricsForHeartMula,
 } from './heartMulaEngine.js';
+import { embedCoverAndMetadataIntoMp3 } from './mp3Tagger.js';
 import {
   AppSettings,
   AudioFormat,
@@ -189,7 +190,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       progress: 45,
       stageLabel:
         effectiveProvider === 'colab-gpu'
-          ? `Compondo música completa (${Math.round(cappedDurationHint / 60)} min) na sua GPU T4 do Colab (ACE-Step v1.5)...`
+          ? `Compondo música completa (${Math.round(cappedDurationHint / 60)} min) na GPU do Colab (ACE-Step v1.5)...`
           : effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2'
           ? `Compondo música completa com voz humana cantando (${
               effectiveProvider === 'heartmula-v2' ? 'HeartMuLa WAV Servidor 2' : 'HeartMuLa AI Oficial'
@@ -469,6 +470,19 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
     };
 
     addTrack(newTrack);
+
+    // If MP3, embed album cover (APIC), title, genre & lyrics directly inside the stored MP3 file!
+    if (audioFormat === 'mp3') {
+      const storedAudioPath = getLocalAudioPath(audioUrl);
+      if (storedAudioPath) {
+        try {
+          const tagged = embedCoverAndMetadataIntoMp3(fs.readFileSync(storedAudioPath), newTrack);
+          fs.writeFileSync(storedAudioPath, tagged);
+        } catch (tagErr) {
+          console.warn('[StudioWave] ID3 tagger aviso:', (tagErr as Error).message);
+        }
+      }
+    }
 
     updateJob(jobId, {
       status: 'completed',
@@ -1035,6 +1049,16 @@ app.get('/api/tracks/:id/download', (req, res) => {
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 60) || 'studiowave_track';
+
+  if (track.audioFormat === 'mp3') {
+    const rawMp3 = fs.readFileSync(localPath);
+    const taggedMp3 = embedCoverAndMetadataIntoMp3(rawMp3, track);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}.mp3"`);
+    res.setHeader('Content-Length', String(taggedMp3.length));
+    res.send(taggedMp3);
+    return;
+  }
 
   res.download(localPath, `${safeName}.${track.audioFormat}`);
 });

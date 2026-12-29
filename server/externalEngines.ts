@@ -242,6 +242,18 @@ export async function generateWithColabAceStep(
   const cappedDuration = Math.max(30, Math.min(300, Math.round(params.durationSec || 150)));
   const wantedFormat: AudioFormat = params.format || settings.preferredAudioFormat || 'mp3';
 
+  // Detect real GPU name from Colab /health (e.g. "NVIDIA L4 (22GB)")
+  let gpuLabel = 'GPU Colab';
+  try {
+    const hRes = await fetch(`${base}/health`, { signal: AbortSignal.timeout(8_000) });
+    if (hRes.ok) {
+      const hJson = (await hRes.json()) as { gpu?: string };
+      if (hJson?.gpu) gpuLabel = hJson.gpu;
+    }
+  } catch {
+    // keep default label
+  }
+
   const bodyJson = JSON.stringify({
     style: params.styleTags,
     prompt: params.styleTags,
@@ -286,10 +298,10 @@ export async function generateWithColabAceStep(
       };
       const elapsed = Math.round(st.elapsedSec || (Date.now() - startedAt) / 1000);
       const estPct = Math.min(82, 42 + Math.round((elapsed / Math.max(45, cappedDuration * 0.55)) * 38));
-      onProgress?.(`GPU T4 compondo música 48 kHz (${elapsed}s decorridos)...`, estPct);
+      onProgress?.(`${gpuLabel} compondo música 48 kHz (${elapsed}s decorridos)...`, estPct);
 
       if (st.status === 'failed') {
-        throw new Error(`Erro na GPU T4 do Colab: ${st.error || 'Falha interna'}`);
+        throw new Error(`Erro na ${gpuLabel} do Colab: ${st.error || 'Falha interna'}`);
       }
       if (st.status === 'completed') {
         finalDuration = Math.min(300, st.duration || cappedDuration);
@@ -335,7 +347,7 @@ export async function generateWithColabAceStep(
       audioBuffer,
       format: actualFormat,
       estimatedDuration: Math.min(300, headerDur || finalDuration),
-      modelUsed: 'Colab GPU • ACE-Step v1.5',
+      modelUsed: `${gpuLabel} • ACE-Step v1.5`,
     };
   }
 
