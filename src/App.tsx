@@ -59,10 +59,19 @@ export default function App() {
 
   const pwa = usePwaInstall();
 
-  // Support PWA shortcut URLs (?tab=story or ?tab=auto)
+  const showToast = useCallback((text: string, tone: 'amber' | 'emerald' | 'rose' = 'amber') => {
+    setToast({ text, tone });
+    setTimeout(() => {
+      setToast((prev) => (prev?.text === text ? null : prev));
+    }, 4200);
+  }, []);
+
+  // Support PWA shortcut URLs (?tab=story / ?tab=auto) AND 1-Click Colab Auto-Connect (?colab=https://...)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
+    const autoColab = params.get('colab');
+
     if (tab === 'story') {
       setActiveNav('story');
       setCreationTab('story');
@@ -71,7 +80,30 @@ export default function App() {
       setActiveNav('create');
       setCreationTab('auto');
     }
-  }, []);
+
+    if (autoColab && autoColab.startsWith('http')) {
+      const cleanUrl = autoColab.trim().replace(/\/+$/, '');
+      musicEngineService
+        .updateSettings({ provider: 'colab-gpu', colabUrl: cleanUrl })
+        .then(async (updated) => {
+          setSettings(updated);
+          const check = await musicEngineService.testColabUrl(cleanUrl).catch(() => null);
+          showToast(
+            check?.ok
+              ? `✅ ${check.gpu || 'GPU do Colab'} conectada automaticamente! Pronto para criar.`
+              : '✅ Link do Colab salvo automaticamente!',
+            'emerald'
+          );
+        })
+        .catch((err) => {
+          showToast(`Erro ao auto-conectar Colab: ${(err as Error).message}`, 'rose');
+        })
+        .finally(() => {
+          const cleanPath = window.location.pathname;
+          window.history.replaceState({}, '', cleanPath);
+        });
+    }
+  }, [showToast]);
 
   const [customForm, setCustomForm] = useState<CustomFormState>({
     title: '',
@@ -85,13 +117,6 @@ export default function App() {
   });
 
   const player = useAudioPlayer(tracks, enforcePlayerCap ? maxDurationSec : 300);
-
-  const showToast = useCallback((text: string, tone: 'amber' | 'emerald' | 'rose' = 'amber') => {
-    setToast({ text, tone });
-    setTimeout(() => {
-      setToast((prev) => (prev?.text === text ? null : prev));
-    }, 4200);
-  }, []);
 
   const refreshData = useCallback(async () => {
     try {
