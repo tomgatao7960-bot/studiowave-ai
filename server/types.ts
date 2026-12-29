@@ -1,4 +1,4 @@
-export type EngineProvider = 'heartmula' | 'gemini' | 'demo' | 'elevenlabs' | 'suno-compatible' | 'custom';
+export type EngineProvider = 'heartmula' | 'heartmula-v2' | 'gemini' | 'demo' | 'elevenlabs' | 'suno-compatible' | 'custom';
 export type LyriaModel = 'lyria-4' | 'lyria-3.5' | 'lyria-3-clip-preview';
 export type AudioFormat = 'mp3' | 'wav';
 

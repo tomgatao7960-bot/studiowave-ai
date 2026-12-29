@@ -166,7 +166,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
               {isRealEngine
                 ? settings?.effectiveProvider === 'heartmula'
-                  ? 'HeartMuLa AI (Canto Real)'
+                  ? 'HeartMuLa Oficial (MP3)'
+                  : settings?.effectiveProvider === 'heartmula-v2'
+                  ? 'HeartMuLa Servidor 2 (WAV)'
                   : settings?.effectiveProvider === 'gemini'
                   ? `Lyria (${settings.lyriaModel})`
                   : settings?.effectiveProvider.toUpperCase()

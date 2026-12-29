@@ -39,6 +39,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [customKey, setCustomKey] = useState('');
 
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -56,10 +57,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setSunoKey('');
       setCustomKey('');
       setTestResult(null);
+      setSaveError(null);
     }
   }, [open, settings]);
 
   if (!open) return null;
+
+  const missingKeyReason =
+    provider === 'gemini' && !geminiKey.trim() && !settings?.hasGeminiKey
+      ? 'Cole sua chave GEMINI_API_KEY abaixo para ativar o Lyria 4.'
+      : provider === 'elevenlabs' && !elevenLabsKey.trim() && !settings?.hasElevenLabsKey
+      ? 'Cole sua ElevenLabs API Key abaixo para ativar este motor.'
+      : provider === 'suno-compatible' &&
+        (!sunoUrl.trim() || (!sunoKey.trim() && !settings?.hasSunoKey))
+      ? 'Informe a URL e a chave da API Suno-compatível abaixo.'
+      : provider === 'custom' && !customUrl.trim()
+      ? 'Informe a URL do endpoint customizado abaixo.'
+      : null;
 
   const handleTest = async () => {
     setTesting(true);
@@ -75,6 +89,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleSave = async () => {
+    if (missingKeyReason) {
+      setSaveError(missingKeyReason);
+      return;
+    }
+    setSaveError(null);
     setSaving(true);
     try {
       const updated = await musicEngineService.updateSettings({
@@ -92,6 +111,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       });
       onSaved(updated);
       onClose();
+    } catch (err) {
+      setSaveError((err as Error).message);
     } finally {
       setSaving(false);
     }
@@ -134,8 +155,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {[
                 {
                   id: 'heartmula' as const,
-                  name: 'HeartMuLa AI (Grátis • Canto Real)',
-                  desc: 'Recomendado • Música cantada real com instrumentos e voz humana (sem cartão, sem Colab)',
+                  name: 'HeartMuLa Oficial (Grátis • MP3)',
+                  desc: 'Servidor 1 • Canto real rápido com voz humana e instrumentos (sem chave)',
+                },
+                {
+                  id: 'heartmula-v2' as const,
+                  name: 'HeartMuLa Servidor 2 (Grátis • WAV)',
+                  desc: 'Servidor 2 • Canto real em WAV estúdio de alta fidelidade (sem chave)',
                 },
                 {
                   id: 'gemini' as const,
@@ -145,7 +171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {
                   id: 'elevenlabs' as const,
                   name: 'ElevenLabs Music API',
-                  desc: 'Motor comercial alternativo para vocais e faixas de estúdio',
+                  desc: 'Motor comercial alternativo (requer chave ElevenLabs)',
                 },
                 {
                   id: 'suno-compatible' as const,
@@ -155,7 +181,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {
                   id: 'demo' as const,
                   name: 'Modo Demonstração Offline',
-                  desc: 'Prévias instrumentais locais instantâneas (sem internet)',
+                  desc: 'Prévias instrumentais locais instantâneas (sem internet, sem fila)',
                 },
               ].map((opt) => {
                 const selected =
@@ -390,23 +416,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] px-6 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 px-5 py-2 text-xs font-bold text-[#0D0D12] hover:brightness-110 disabled:opacity-50"
-          >
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Salvar Configurações
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.08] px-6 py-4">
+          <div className="text-xs text-rose-300 font-medium">
+            {saveError || ''}
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 px-5 py-2 text-xs font-bold text-[#0D0D12] hover:brightness-110 disabled:opacity-50"
+            >
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Salvar Configurações
+            </button>
+          </div>
         </div>
       </div>
     </div>

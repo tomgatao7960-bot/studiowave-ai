@@ -67,15 +67,16 @@ export interface TrimmedLyricsGuardResult {
  */
 export function enforceMaxDurationLyrics(
   rawLyrics: string,
-  maxDurationSec = HARD_MAX_DURATION_SEC
+  maxDurationSec = HARD_MAX_DURATION_SEC,
+  maxCharCeiling = 920
 ): TrimmedLyricsGuardResult {
   const maxSeconds = Math.max(30, Math.min(HARD_MAX_DURATION_SEC, Math.round(maxDurationSec || HARD_MAX_DURATION_SEC)));
   if (!rawLyrics || !rawLyrics.trim()) {
     return { trimmedLyrics: '', wasTrimmed: false, droppedLines: 0, maxSeconds };
   }
 
-  const maxWords = Math.max(45, Math.floor(maxSeconds * 1.85));
-  const maxChars = Math.min(2000, Math.max(380, Math.floor(maxSeconds * 9.5)));
+  const maxWords = Math.max(40, Math.min(Math.floor(maxCharCeiling / 5.2), Math.floor(maxSeconds * 1.65)));
+  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 6.5)));
 
   const lines = rawLyrics.split(/\r?\n/);
   const kept: string[] = [];

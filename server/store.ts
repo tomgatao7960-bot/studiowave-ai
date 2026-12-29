@@ -79,7 +79,9 @@ function maskKey(key: string): string {
 }
 
 export function getEffectiveProvider(settings: AppSettings): AppSettings['provider'] {
+  if (settings.provider === 'demo') return 'demo';
   if (settings.provider === 'heartmula') return 'heartmula';
+  if (settings.provider === 'heartmula-v2') return 'heartmula-v2';
   if (settings.provider === 'gemini' && !settings.geminiApiKey) return 'heartmula';
   if (settings.provider === 'elevenlabs' && !settings.elevenLabsApiKey) return 'heartmula';
   if (settings.provider === 'suno-compatible' && (!settings.sunoApiUrl || !settings.sunoApiKey)) return 'heartmula';

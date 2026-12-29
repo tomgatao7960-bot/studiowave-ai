@@ -178,8 +178,10 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       status: 'generating-audio',
       progress: 45,
       stageLabel:
-        effectiveProvider === 'heartmula'
-          ? 'Compondo música completa com voz humana cantando (HeartMuLa AI)...'
+        effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2'
+          ? `Compondo música completa com voz humana cantando (${
+              effectiveProvider === 'heartmula-v2' ? 'HeartMuLa WAV Servidor 2' : 'HeartMuLa AI Oficial'
+            })...`
           : effectiveProvider === 'gemini'
           ? `Compondo áudio estéreo e voz humana realista (${settings.lyriaModel})...`
           : effectiveProvider === 'demo'
@@ -196,7 +198,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
     let modelUsed = 'studiowave-demo-synth';
     let actualProvider = effectiveProvider;
 
-    if (effectiveProvider === 'heartmula') {
+    if (effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2') {
       const hm = await generateMusicWithHeartMuLa(
         {
           genres,
@@ -209,7 +211,8 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
           storyTone: payload.storyTone,
           durationSec: cappedDurationHint,
         },
-        (stageLabel) => updateJob(jobId, { progress: 62, stageLabel })
+        (stageLabel) => updateJob(jobId, { progress: 62, stageLabel }),
+        effectiveProvider === 'heartmula-v2' ? 'mirror' : 'official'
       );
       audioBuffer = hm.audioBuffer;
       audioFormat = hm.format;
@@ -734,7 +737,7 @@ app.post('/api/tracks/:id/extend', (req, res) => {
               instruction || 'Enhance the chorus vocal emotion and add a richer instrumental solo.'
             }`;
 
-      if (effectiveProvider === 'heartmula') {
+      if (effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2') {
         const hm = await generateMusicWithHeartMuLa(
           {
             genres: source.genres,
@@ -745,9 +748,10 @@ app.post('/api/tracks/:id/extend', (req, res) => {
             lyrics: combinedLyrics,
             isStory: source.isStory,
             storyTone: source.storyTone,
-            durationSec: mode === 'extend' ? Math.min(210, source.duration + 45) : source.duration,
+            durationSec: mode === 'extend' ? Math.min(300, source.duration + 45) : source.duration,
           },
-          (stageLabel) => updateJob(jobId, { progress: 60, stageLabel })
+          (stageLabel) => updateJob(jobId, { progress: 60, stageLabel }),
+          effectiveProvider === 'heartmula-v2' ? 'mirror' : 'official'
         );
         audioBuffer = hm.audioBuffer;
         audioFormat = hm.format;

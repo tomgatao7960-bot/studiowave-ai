@@ -23,10 +23,9 @@ export function formatMinSec(seconds: number): string {
  */
 export function guardLyricsForDuration(rawLyrics: string, maxDurationSec: number): LyricTrimResult {
   const maxSeconds = Math.max(30, Math.min(HARD_MAX_SECONDS, Math.round(maxDurationSec || HARD_MAX_SECONDS)));
-  // Realistic musical singing budget (~1.85 words/sec including intro, chorus pauses & instrumental breaks)
-  const maxWords = Math.max(45, Math.floor(maxSeconds * 1.85));
-  // Hard engine-safe character ceiling so HeartMuLa / Lyria never reject payload size
-  const maxChars = Math.min(2000, Math.max(380, Math.floor(maxSeconds * 9.5)));
+  // Safe engine-tested budget (<= 920 chars guarantees HeartMuLa & ZeroGPU NEVER reject or block)
+  const maxChars = Math.min(920, Math.max(320, Math.floor(maxSeconds * 6.5)));
+  const maxWords = Math.max(40, Math.min(Math.floor(maxChars / 5.2), Math.floor(maxSeconds * 1.65)));
 
   const lines = (rawLyrics || '').split(/\r?\n/);
   let totalWords = 0;

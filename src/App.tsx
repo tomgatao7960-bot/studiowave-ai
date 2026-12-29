@@ -420,7 +420,9 @@ export default function App() {
             </div>
             <div className="text-[10px] text-emerald-300 font-medium">
               {settings?.effectiveProvider === 'heartmula'
-                ? 'HeartMuLa AI (Canto Real)'
+                ? 'HeartMuLa Oficial (MP3)'
+                : settings?.effectiveProvider === 'heartmula-v2'
+                ? 'HeartMuLa Servidor 2 (WAV)'
                 : settings?.effectiveProvider === 'gemini'
                 ? settings.lyriaModel
                 : 'Modo Demo'}
@@ -552,14 +554,16 @@ export default function App() {
                 >
                   <Zap className="h-3.5 w-3.5 shrink-0" />
                   {settings && settings.effectiveProvider !== 'demo'
-                    ? `Motor Real: ${
+                    ? `Motor: ${
                         settings.effectiveProvider === 'heartmula'
-                          ? 'HeartMuLa AI (Canto Real)'
+                          ? 'HeartMuLa Oficial'
+                          : settings.effectiveProvider === 'heartmula-v2'
+                          ? 'HeartMuLa WAV'
                           : settings.effectiveProvider === 'gemini'
                           ? settings.lyriaModel
                           : settings.effectiveProvider
                       }`
-                    : 'Modo Demo • Ativar Canto Real'}
+                    : 'Modo Demo • Trocar Motor'}
                 </button>
               </div>
             </header>

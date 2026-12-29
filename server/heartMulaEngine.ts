@@ -301,36 +301,40 @@ function estimateDurationFromBuffer(buffer: Buffer, format: AudioFormat): number
  */
 export async function generateMusicWithHeartMuLa(
   req: HeartMulaRequest,
-  onProgress?: (label: string) => void
+  onProgress?: (label: string) => void,
+  preferredServer: 'official' | 'mirror' = 'official'
 ): Promise<HeartMulaResult> {
   const cappedDuration = Math.max(30, Math.min(HARD_MAX_DURATION_SEC, req.durationSec || HARD_MAX_DURATION_SEC));
+  // Keep ZeroGPU free-tier safe duration <= 110s on mirror (avoids "ZeroGPU illegal duration" 372s error!)
+  const zeroGpuSafeDuration = Math.max(40, Math.min(110, cappedDuration));
   const safeReq = { ...req, durationSec: cappedDuration };
   const styleTags = buildHeartMulaStyleTags(safeReq);
-  const guarded = enforceMaxDurationLyrics(req.lyrics, cappedDuration);
-  const lyrics = normalizeLyricsForHeartMula(guarded.trimmedLyrics, req.instrumentalOnly);
+  // Keep lyrics strictly <= 900 chars so HeartMuLa official NEVER returns empty audio!
+  const guarded = enforceMaxDurationLyrics(req.lyrics, cappedDuration, 900);
+  const lyrics = normalizeLyricsForHeartMula(guarded.trimmedLyrics, req.instrumentalOnly).slice(0, 920);
 
-  const attempts: Array<{
-    name: string;
-    run: () => Promise<{ audioUrl: string }>;
-  }> = [
-    {
-      name: 'heartmula-official',
-      run: () =>
-        callGradioSpace('https://heartmula-heartmula.hf.space', 'generate', [styleTags, lyrics]),
-    },
-    {
-      name: 'heartmula-mirror',
-      run: () =>
-        callGradioSpace('https://mrfakename-heartmula.hf.space', 'generate_music', [
-          lyrics,
-          styleTags,
-          Math.max(30, Math.min(240, req.durationSec || (req.isStory ? 180 : 120))),
-          1.0,
-          50,
-          1.5,
-        ]),
-    },
-  ];
+  const officialAttempt = {
+    name: 'heartmula-official',
+    run: () =>
+      callGradioSpace('https://heartmula-heartmula.hf.space', 'generate', [styleTags, lyrics]),
+  };
+  const mirrorAttempt = {
+    name: 'heartmula-mirror',
+    run: () =>
+      callGradioSpace('https://mrfakename-heartmula.hf.space', 'generate_music', [
+        lyrics,
+        styleTags,
+        zeroGpuSafeDuration,
+        1.0,
+        50,
+        1.5,
+      ]),
+  };
+
+  const attempts =
+    preferredServer === 'mirror'
+      ? [mirrorAttempt, officialAttempt]
+      : [officialAttempt, mirrorAttempt];
 
   let lastErr: Error | null = null;
 
