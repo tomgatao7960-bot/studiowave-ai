@@ -20,6 +20,7 @@ export const NEGATIVE_PROMPT_CHIPS = [
 export const AUTO_MOOD_CHIPS = [
   { label: 'Livre (IA escolhe tudo)', value: '' },
   { label: 'Gospel / Louvor & Adoração', value: 'gospel brasileiro emocionante, louvor e adoração com fé, esperança e coral vivo' },
+  { label: 'Zoeira / Comédia Tirando Onda 😂', value: 'comédia musical super divertida, alto-astral e bem-humorada tirando onda com amigos, vocal expressivo e risadas' },
   { label: 'Emocionante & Poética', value: 'emocionante, nostálgica e cheia de alma' },
   { label: 'Alegre & Contagiante', value: 'alegre, solar, dançante e alto-astral' },
   { label: 'Épica & Cinematográfica', value: 'épica, grandiosa e arrepiante' },
@@ -29,10 +30,10 @@ export const AUTO_MOOD_CHIPS = [
 export const STORY_TONES = [
   { id: 'Emocionante / Cinematográfico', label: 'Emocionante / Cinema', desc: 'Arco dramático tocante e grandioso' },
   { id: 'Gospel / Testemunho & Fé', label: 'Gospel / Fé & Bíblia', desc: 'Histórias bíblicas, milagres e testemunhos' },
+  { id: 'Zoeira / Tirando Onda (Comédia)', label: 'Zoeira / Tirando Onda 😂', desc: 'Divertida, debochada e engraçada com a galera' },
   { id: 'Conto Infantil / Mágico', label: 'Conto Infantil / Mágico', desc: 'Lúdico, encantador e cheio de fantasia' },
   { id: 'Cordel / Sertão Nordestino', label: 'Cordel / Sertão', desc: 'Rimas ricas, ritmo nordestino e tradição' },
   { id: 'Biográfico / Homenagem', label: 'Homenagem / Memória', desc: 'Afetivo, verdadeiro e inesquecível' },
-  { id: 'Aventura Épica / Fantasia', label: 'Aventura Épica', desc: 'Heróis, jornadas, batalhas e triunfo' },
 ];
 
 export interface StoryTemplate {
@@ -45,6 +46,15 @@ export interface StoryTemplate {
 }
 
 export const STORY_TEMPLATES: StoryTemplate[] = [
+  {
+    id: 'zoeira-churrasco',
+    label: 'Zoeira: O Amigo que Nunca Leva Carne 😂',
+    tone: 'Zoeira / Tirando Onda (Comédia)',
+    genres: ['Zoeira / Tirando Onda', 'Rock Cômico (Estilo Mamonas)'],
+    instruments: ['Guitarra Distorcida', 'Acordeon/Sanfona', 'Baixo Elétrico', 'Bateria Acústica', 'Trompete'],
+    story:
+      'Todo sábado a turma marca churrasco e o Carlinhos é o primeiro a confirmar no grupo do WhatsApp, mas chega sempre com um pacote de pão de alho murcho ou um refrigerante quente. Na hora de assar a picanha ele some, na hora de comer aparece com o prato maior da casa e ainda pergunta se sobrou marmita para levar pra janta. Mesmo assim ninguém larga dele porque sem a resenha do Carlinhos a festa não tem graça nenhuma!',
+  },
   {
     id: 'gospel-davi',
     label: 'História Bíblica: Davi e o Gigante',

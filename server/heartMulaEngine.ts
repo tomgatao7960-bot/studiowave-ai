@@ -20,6 +20,14 @@ const GENRE_EN_MAP: Record<string, string> = {
   'Gospel Rock': 'Christian rock anthem, soaring electric guitars and drums',
   'Coral Gospel / Black Music': 'soulful black gospel choir, Hammond organ and R&B groove',
   'Hinos Clássicos / Harpa': 'classic Christian hymn arrangement, reverent grand piano and strings',
+  'Zoeira / Tirando Onda': 'upbeat playful Brazilian comedy parody song, fun cheeky humorous party groove, lively festive energy',
+  'Comédia Musical / Paródia': 'theatrical comedy musical parody, witty upbeat bouncy rhythm, fun playful brass and riffs',
+  'Rock Cômico (Estilo Mamonas)': 'energetic Brazilian comedy rock like Mamonas Assassinas, fast fun punk-rock riffs with playful accordion twists',
+  'Brega / Arrocha Zoeira': 'humorous upbeat Brazilian brega arrocha comedy groove, cheeky danceable synths and brass',
+  'Sertanejo de Resenha / Cômico': 'fun upbeat Brazilian comedy sertanejo party song, lively accordion and steel guitar groove',
+  'Pagode / Samba de Zoeira': 'joyful humorous Brazilian pagode and samba de roda party vibe, lively cavaquinho, pandeiro and cheering crowd',
+  'Repente / Embolada Engraçada': 'fast witty Brazilian northeastern repente and embolada comedy rhythm, rhythmic acoustic storytelling',
+  'Funk / Piseiro de Zoeira': 'funny bouncy Brazilian piseiro funk comedy party beat, catchy humorous hook',
   Pop: 'modern studio pop',
   Rock: 'classic melodic rock',
   'Heavy Metal': 'heavy metal, distorted electric guitars, driving drums',
@@ -74,6 +82,7 @@ const FORMATION_EN_MAP: Record<string, string> = {
   'Dueto (Homem + Mulher)': 'male and female vocal duet',
   'Coral/Gospel': 'lead vocal with rich gospel choir harmonies',
   'Banda com Backing Vocals': 'lead vocal with warm backing vocal harmonies',
+  'Galera / Resenha com Risadas': 'energetic playful comedic lead singer with lively friends laughing, cheering and singing funny call-and-response backing vocals',
 };
 
 const TIMBRE_EN_MAP: Record<string, string> = {
@@ -83,6 +92,8 @@ const TIMBRE_EN_MAP: Record<string, string> = {
   'Grave Profundo': 'deep baritone rich voice',
   'Aguda Cristalina': 'clear bright crystalline high voice',
   'Sussurrada/Intimista': 'intimate soft breathy vocal',
+  'Divertida/Tirando Onda': 'playful comedic teasing vocal, exaggerated cheerful expressive singing with witty smiles and lively humor',
+  'Sarcástica/Deboche': 'cheeky sarcastic mocking theatrical comedic vocal delivery, witty ironic phrasing and playful swagger',
 };
 
 const LANG_EN_MAP: Record<string, string> = {

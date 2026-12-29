@@ -14,6 +14,7 @@ const VOICE_FORMATION_MAP: Record<string, string> = {
   'Dueto (Homem + Mulher)': 'expressive male and female vocal duet trading verses and harmonizing on the chorus',
   'Coral/Gospel': 'lead vocalist backed by a warm rich soulful gospel choir',
   'Banda com Backing Vocals': 'authentic lead vocalist with tight organic band backing harmonies',
+  'Galera / Resenha com Risadas': 'energetic comedic lead vocalist backed by lively friends laughing, joking, and singing cheerful call-and-response choruses',
 };
 
 const VOICE_TIMBRE_MAP: Record<string, string> = {
@@ -23,6 +24,8 @@ const VOICE_TIMBRE_MAP: Record<string, string> = {
   'Grave Profundo': 'deep baritone, rich low-register warm voice',
   'Aguda Cristalina': 'crystalline, clear, soaring bright high vocal timbre',
   'Sussurrada/Intimista': 'intimate, close-mic breathy whispered singing delivery',
+  'Divertida/Tirando Onda': 'playful, lively, comedic teasing singing delivery full of wit, cheerful exaggerations, and fun smiles in the voice',
+  'Sarcástica/Deboche': 'cheeky, sarcastic, theatrical comedic vocal delivery with witty ironic inflection and playful mockery',
 };
 
 const LANGUAGE_MAP: Record<string, string> = {

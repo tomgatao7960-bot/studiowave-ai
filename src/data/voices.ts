@@ -6,6 +6,7 @@ export const VOICE_FORMATIONS = [
   { id: 'Dueto (Homem + Mulher)', label: 'Dueto (H + M)', hint: 'Vozes alternando e harmonizando' },
   { id: 'Coral/Gospel', label: 'Coral / Gospel', hint: 'Solista + coral harmônico rico' },
   { id: 'Banda com Backing Vocals', label: 'Banda + Backing', hint: 'Vocal principal com coros de apoio' },
+  { id: 'Galera / Resenha com Risadas', label: 'Galera / Resenha 😂', hint: 'Vocal animado com amigos rindo e zoando no coro' },
 ];
 
 export const VOICE_TIMBRES = [
@@ -15,6 +16,8 @@ export const VOICE_TIMBRES = [
   { id: 'Grave Profundo', label: 'Grave Profundo' },
   { id: 'Aguda Cristalina', label: 'Aguda Cristalina' },
   { id: 'Sussurrada/Intimista', label: 'Sussurrada / Intimista' },
+  { id: 'Divertida/Tirando Onda', label: 'Divertida / Tirando Onda 😂' },
+  { id: 'Sarcástica/Deboche', label: 'Sarcástica / Deboche 😜' },
 ];
 
 export const VOICE_LANGUAGES = [

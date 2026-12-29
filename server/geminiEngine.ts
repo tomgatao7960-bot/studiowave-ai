@@ -402,8 +402,18 @@ Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA, preservando 
 Use uma progressão clara de enredo entre [Verso 1] (cenário/personagens), [Refrão] (tema central), [Verso 2] (conflito/jornada), [Ponte] (clímax emocionante) e [Final] (desfecho memorável).`
       : `Escreva uma letra profissional, poética, natural de cantar (métrica musical real, rimas orgânicas e refrão chiclete).`;
 
+    const isComedy =
+      params.genres.some((g) => /zoeira|comédia|cômico|paródia|engraçada|resenha/i.test(g)) ||
+      /tirando onda|deboche|zoeira|comédia|risadas/i.test(
+        `${params.voice.timbre} ${params.voice.formation} ${params.storyTone || ''}`
+      );
+
+    const comedyRule = isComedy
+      ? `\nESTILO HUMOR / ZOEIRA ATIVADO: Escreva uma letra HILÁRIA, criativa, leve e super divertida tirando onda de forma bem-humorada (estilo Mamonas Assassinas / resenha brasileira), com rimas engraçadas, exageros cômicos e refrão chiclete pra todo mundo rir junto!`
+      : '';
+
     const instruction = `Você é um letrista profissional de estúdio.
-${storyInstruction}
+${storyInstruction}${comedyRule}
 
 Idioma obrigatório da letra: ${lang}
 Estilo musical: ${genresText}

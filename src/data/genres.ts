@@ -39,6 +39,21 @@ export const GENRE_CATEGORIES: GenreCategory[] = [
     ],
   },
   {
+    id: 'humor-zoeira',
+    label: 'Humor & Zoeira',
+    badgeColor: 'text-lime-300 border-lime-400/35 bg-lime-500/10',
+    genres: [
+      'Zoeira / Tirando Onda',
+      'Comédia Musical / Paródia',
+      'Rock Cômico (Estilo Mamonas)',
+      'Brega / Arrocha Zoeira',
+      'Sertanejo de Resenha / Cômico',
+      'Pagode / Samba de Zoeira',
+      'Repente / Embolada Engraçada',
+      'Funk / Piseiro de Zoeira',
+    ],
+  },
+  {
     id: 'internacionais',
     label: 'Internacionais',
     badgeColor: 'text-rose-300 border-rose-500/30 bg-rose-500/10',
@@ -204,5 +219,31 @@ export const EXPLORE_RECIPES: StyleFusionRecipe[] = [
     promptExample:
       'Blues jazzístico à meia-luz com contrabaixo acústico, solo de saxofone aveludado e voz grave profunda contando uma memória inesquecível.',
     accent: 'from-sky-500/20 via-amber-500/15 to-transparent',
+  },
+  {
+    id: 'rock-comico-mamonas',
+    name: 'Rock Cômico / Zoeira de Amigos',
+    subtitle: 'Guitarras agitadas, coro da galera rindo e letra tirando onda',
+    genres: ['Rock Cômico (Estilo Mamonas)', 'Zoeira / Tirando Onda'],
+    instruments: ['Guitarra Distorcida', 'Baixo Elétrico', 'Bateria Acústica', 'Acordeon/Sanfona', 'Trompete'],
+    voiceFormation: 'Galera / Resenha com Risadas',
+    voiceTimbre: 'Divertida/Tirando Onda',
+    emotion: 92,
+    promptExample:
+      'Rock cômico acelerado estilo Mamonas Assassinas tirando onda de forma bem-humorada com aquele amigo que sempre chega atrasado e nunca paga a conta.',
+    accent: 'from-lime-500/25 via-amber-500/15 to-transparent',
+  },
+  {
+    id: 'sertanejo-resenha',
+    name: 'Sertanejo / Brega de Resenha',
+    subtitle: 'Sanfona animada, violão batidão e vocal cheio de deboche bem-humorado',
+    genres: ['Sertanejo de Resenha / Cômico', 'Brega / Arrocha Zoeira'],
+    instruments: ['Violão de Aço', 'Acordeon/Sanfona', 'Baixo Elétrico', 'Bateria Acústica', 'Trompete'],
+    voiceFormation: 'Galera / Resenha com Risadas',
+    voiceTimbre: 'Sarcástica/Deboche',
+    emotion: 86,
+    promptExample:
+      'Sertanejo cômico de resenha com sanfona animada e vocal tirando onda do amigo que promete dieta toda segunda-feira mas ataca o churrasco no domingo.',
+    accent: 'from-yellow-500/25 via-lime-500/10 to-transparent',
   },
 ];
