@@ -9,6 +9,7 @@ import {
   VoiceConfig,
 } from './types.js';
 import { DEFAULT_VOICE, estimateSyncedLyrics } from './promptBuilder.js';
+import { replaceRezaWithOracao } from './lyricsPronunciation.js';
 
 function createClient(apiKey: string) {
   return new GoogleGenAI({
@@ -290,6 +291,7 @@ export async function generateAutoConcept(
     const prompt = `Você é um produtor musical premiado e compositor profissional.
 Crie uma ideia ORIGINAL, surpreendente e emocionalmente cativante para uma música completa em ${preferredLanguage}.
 ${moodHint ? `Clima ou direção desejada: ${moodHint}.` : 'Escolha livremente um gênero brasileiro ou internacional marcante, podendo combinar até 2 ou 3 estilos com bom gosto.'}
+REGRA DE VOCABULÁRIO OBRIGATÓRIA: NUNCA use as palavras "reza", "rezar", "rezo", "rezando" ou variações — use SEMPRE "oração", "orar", "oro", "orando".
 
 Retorne APENAS um JSON válido neste formato exato:
 {
@@ -311,8 +313,8 @@ Retorne APENAS um JSON válido neste formato exato:
     const parsed = extractJsonBlock<AutoSongConcept>(outputText);
     if (parsed && parsed.title && parsed.lyrics) {
       return {
-        title: parsed.title,
-        description: parsed.description || 'Composição original gerada pelo StudioWave AI',
+        title: replaceRezaWithOracao(parsed.title),
+        description: replaceRezaWithOracao(parsed.description || 'Composição original gerada pelo StudioWave AI'),
         genres: Array.isArray(parsed.genres) && parsed.genres.length ? parsed.genres : ['MPB', 'Pop'],
         instruments:
           Array.isArray(parsed.instruments) && parsed.instruments.length
@@ -324,7 +326,7 @@ Retorne APENAS um JSON válido neste formato exato:
           language: preferredLanguage,
         },
         negativePrompt: parsed.negativePrompt || 'sem autotune excessivo, sem voz metálica',
-        lyrics: parsed.lyrics,
+        lyrics: replaceRezaWithOracao(parsed.lyrics),
       };
     }
   } catch (err) {
@@ -419,6 +421,7 @@ Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA com DICÇÃO 
 
     const instruction = `Você é um letrista profissional de estúdio.
 ${storyInstruction}${comedyRule}
+REGRA DE VOCABULÁRIO OBRIGATÓRIA: NUNCA use as palavras "reza", "rezar", "rezo", "rezando" ou variações — use SEMPRE "oração", "orar", "oro", "orando".
 
 Idioma obrigatório da letra: ${lang}
 Estilo musical: ${genresText}
@@ -440,8 +443,8 @@ Retorne APENAS um JSON válido:
     const parsed = extractJsonBlock<{ title: string; lyrics: string }>(outputText);
     if (parsed?.lyrics) {
       return {
-        title: parsed.title || 'Nova Composição',
-        lyrics: parsed.lyrics,
+        title: replaceRezaWithOracao(parsed.title || 'Nova Composição'),
+        lyrics: replaceRezaWithOracao(parsed.lyrics),
       };
     }
   } catch (err) {
@@ -505,6 +508,7 @@ Regras obrigatórias de qualidade musical para TODAS as ${count} opções:
 - Expanda e transforme o trecho da história em uma música completa (começo, desenvolvimento, refrão marcante, ponte e final);
 - Use versos CURTOS e CLAROS (5 a 9 palavras por linha, 8 a 11 sílabas poéticas, em estrofes de 4 linhas) para a dicção ficar cristalina e nunca cortar palavras;
 - NUNCA coloque rótulos de falante ("Voz 1:", "Homem:", "Mulher:", "Narrador:") nem rubricas entre parênteses no meio dos versos — escreva apenas o que o cantor vai cantar;
+- NUNCA use as palavras "reza", "rezar", "rezo", "rezando" ou variações — use SEMPRE "oração", "orar", "oro", "orando";
 - Cada opção deve ter uma abordagem distinta (ex: 1. Poética & Emocionante, 2. Narrativa Cinematográfica fiel às cenas, 3. Refrão Chiclete & Vibrante);
 - Use tags simples: [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Ponte], [Refrão], [Outro].
 
@@ -534,9 +538,9 @@ Retorne APENAS um JSON válido neste formato exato:
         return parsed.variations.slice(0, count).map((v, idx) => ({
           id: `var-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
           angle: v.angle || `Abordagem ${idx + 1}`,
-          title: v.title || `Opção ${idx + 1}`,
-          hookPreview: v.hookPreview || 'Refrão exclusivo criado a partir da sua história',
-          lyrics: v.lyrics || '',
+          title: replaceRezaWithOracao(v.title || `Opção ${idx + 1}`),
+          hookPreview: replaceRezaWithOracao(v.hookPreview || 'Refrão exclusivo criado a partir da sua história'),
+          lyrics: replaceRezaWithOracao(v.lyrics || ''),
         }));
       }
     } catch (err) {
@@ -712,6 +716,7 @@ Divida a história abaixo em EXATAMENTE ${count} capítulos musicais sequenciais
 
 Tom narrativo: ${params.storyTone}
 Idioma das letras: ${params.voice.language}
+REGRA DE VOCABULÁRIO OBRIGATÓRIA: NUNCA use as palavras "reza", "rezar", "rezo", "rezando" ou variações — use SEMPRE "oração", "orar", "oro", "orando".
 Gêneros preferidos: ${genres.join(', ')}
 Instrumentos preferidos: ${instruments.join(', ')}
 Voz escolhida: ${params.voice.formation} (${params.voice.timbre})
@@ -755,10 +760,12 @@ Retorne APENAS um JSON válido com esta estrutura exata:
           },
           chapters: parsed.chapters.slice(0, count).map((ch, idx) => ({
             chapterNumber: idx + 1,
-            title: ch.title || `Capítulo ${idx + 1}`,
-            summary: ch.summary || 'Continuação da narrativa musical',
+            title: replaceRezaWithOracao(ch.title || `Capítulo ${idx + 1}`),
+            summary: replaceRezaWithOracao(ch.summary || 'Continuação da narrativa musical'),
             emotionalArc: ch.emotionalArc || 'Progressão dramática',
-            lyrics: ch.lyrics || `[Intro]\n\n[Verso 1]\nCapítulo ${idx + 1} da nossa história.`,
+            lyrics: replaceRezaWithOracao(
+              ch.lyrics || `[Intro]\n\n[Verso 1]\nCapítulo ${idx + 1} da nossa história.`
+            ),
           })),
         };
       }

@@ -11,6 +11,71 @@
  *    Brazilian Portuguese phonetic spelling ONLY for the vocal synthesizer.
  */
 
+function matchCase(original: string, target: string): string {
+  if (!original) return target;
+  if (original === original.toUpperCase() && original !== original.toLowerCase()) {
+    return target.toUpperCase();
+  }
+  if (original[0] === original[0].toUpperCase()) {
+    return target[0].toUpperCase() + target.slice(1);
+  }
+  return target;
+}
+
+/**
+ * Replaces "reza" / "rezar" and all conjugations with "oração" / "orar"
+ * preserving Portuguese grammar and capitalization (e.g. "minha reza" -> "minha oração",
+ * "ele reza" -> "ele ora", "rezando" -> "orando", "rezar" -> "orar", "rezas" -> "orações").
+ */
+export function replaceRezaWithOracao(text: string): string {
+  if (!text) return text;
+  let out = text;
+
+  // Verb forms first (unambiguous conjugations of "rezar")
+  const verbMap: Array<[RegExp, string]> = [
+    [/\brezando\b/gi, 'orando'],
+    [/\brezar\b/gi, 'orar'],
+    [/\brezei\b/gi, 'orei'],
+    [/\brezou\b/gi, 'orou'],
+    [/\brezaram\b/gi, 'oraram'],
+    [/\brezava\b/gi, 'orava'],
+    [/\brezavam\b/gi, 'oravam'],
+    [/\brez[aá]vamos\b/gi, 'orávamos'],
+    [/\brezarei\b/gi, 'orarei'],
+    [/\brezar[aá]\b/gi, 'orará'],
+    [/\brezar[aã]o\b/gi, 'orarão'],
+    [/\brezarmos\b/gi, 'orarmos'],
+    [/\brezasse\b/gi, 'orasse'],
+    [/\brezassem\b/gi, 'orassem'],
+    [/\brezemos\b/gi, 'oremos'],
+    [/\brezem\b/gi, 'orem'],
+    [/\breze\b/gi, 'ore'],
+    [/\brezamos\b/gi, 'oramos'],
+    [/\brezam\b/gi, 'oram'],
+    [/\brezo\b/gi, 'oro'],
+    [/\brezado\b/gi, 'orado'],
+    [/\brezadas?\b/gi, 'oradas'],
+  ];
+
+  for (const [pattern, replacement] of verbMap) {
+    out = out.replace(pattern, (m) => matchCase(m, replacement));
+  }
+
+  // Contextual 3rd-person singular verb "ele/ela/quem/você/gente/que/se/não/sempre reza" -> "ora"
+  out = out.replace(
+    /\b(ele|ela|voc[eê]|quem|a\s+gente|que|n[aã]o|sempre|hoje|agora|tamb[eé]m|j[aá]|s[oó]|s[oó]\s+quem|todo\s+mundo|m[aã]e|pai|filho|filha|igreja|povo|cora[cç][aã]o)\s+(reza)\b/gi,
+    (_m, subj: string, word: string) => `${subj} ${matchCase(word, 'ora')}`
+  );
+
+  // Plural noun "rezas" -> "orações"
+  out = out.replace(/\brezas\b/gi, (m) => matchCase(m, 'orações'));
+
+  // Remaining noun "reza" -> "oração"
+  out = out.replace(/\breza\b/gi, (m) => matchCase(m, 'oração'));
+
+  return out;
+}
+
 export function mapLanguageToIsoCode(language?: string): string {
   const l = (language || '').toLowerCase();
   if (l.includes('ingl') || l === 'en') return 'en';
@@ -249,6 +314,7 @@ export function prepareLyricsForVocalEngine(
 
     // Apply Brazilian Portuguese phonetic spelling only for Portuguese vocals
     if (iso === 'pt') {
+      line = replaceRezaWithOracao(line);
       line = applyPortuguesePhonetics(line);
     }
 

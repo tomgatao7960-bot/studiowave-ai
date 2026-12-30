@@ -57,7 +57,7 @@ import {
   generateMusicWithHeartMuLa,
   normalizeLyricsForHeartMula,
 } from './heartMulaEngine.js';
-import { mapLanguageToIsoCode } from './lyricsPronunciation.js';
+import { mapLanguageToIsoCode, replaceRezaWithOracao } from './lyricsPronunciation.js';
 import { embedCoverAndMetadataIntoMp3 } from './mp3Tagger.js';
 import {
   AppSettings,
@@ -147,6 +147,10 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
     if (instruments.length === 0) {
       instruments = ['Violão de Aço', 'Piano de Cauda', 'Baixo Elétrico', 'Bateria Acústica'];
     }
+
+    // Always replace "reza/rezar" with "oração/orar" across lyrics & title
+    if (lyrics) lyrics = replaceRezaWithOracao(lyrics);
+    if (title) title = replaceRezaWithOracao(title);
 
     const engineMaxSec = effectiveProvider === 'colab-gpu' ? HARD_MAX_DURATION_SEC : 300;
     const cappedDurationHint = Math.max(
