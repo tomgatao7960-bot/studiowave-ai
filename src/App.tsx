@@ -36,6 +36,7 @@ import {
   NavSection,
   PublicSettings,
   SagaChapterPlan,
+  StoryFidelityMode,
   Track,
   VoiceConfig,
 } from './types/music';
@@ -264,6 +265,7 @@ export default function App() {
     storyText: string;
     storyTone: string;
     storyArrangement: 'cinematic' | 'intimate' | 'groove';
+    storyFidelity: StoryFidelityMode;
     lyrics: string;
     genres: string[];
     instruments: string[];
@@ -279,6 +281,7 @@ export default function App() {
         storyText: payload.storyText,
         storyTone: payload.storyTone,
         storyArrangement: payload.storyArrangement,
+        storyFidelity: payload.storyFidelity,
         lyrics: payload.lyrics || undefined,
         genres: payload.genres,
         instruments: payload.instruments,

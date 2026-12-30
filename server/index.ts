@@ -57,7 +57,12 @@ import {
   generateMusicWithHeartMuLa,
   normalizeLyricsForHeartMula,
 } from './heartMulaEngine.js';
-import { mapLanguageToIsoCode, replaceRezaWithOracao } from './lyricsPronunciation.js';
+import {
+  cleanUserPastedLyrics,
+  detectAlreadyStructuredLyrics,
+  mapLanguageToIsoCode,
+  replaceRezaWithOracao,
+} from './lyricsPronunciation.js';
 import { embedCoverAndMetadataIntoMp3 } from './mp3Tagger.js';
 import {
   AppSettings,
@@ -119,25 +124,44 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       lyrics = lyrics || concept.lyrics;
       updateJob(jobId, { title });
     } else if (!instrumentalOnly && !lyrics) {
-      updateJob(jobId, {
-        status: 'writing-lyrics',
-        progress: 22,
-        stageLabel:
-          payload.mode === 'story'
-            ? 'Transformando sua história em letra narrativa cantada...'
-            : 'Escrevendo letra estruturada com metatags musicais...',
-      });
-      const generated = await generateLyricsFromBrief(settings, {
-        prompt: description || title || 'Canção autoral inspiradora',
-        genres,
-        instruments,
-        voice,
-        isStory: payload.mode === 'story',
-        storyTone: payload.storyTone,
-      });
-      title = title || generated.title;
-      lyrics = generated.lyrics;
-      updateJob(jobId, { title });
+      const fidelity = payload.storyFidelity || 'faithful';
+      const shouldKeepExact =
+        payload.mode === 'story' &&
+        description.length > 0 &&
+        (fidelity === 'exact' || (fidelity === 'faithful' && detectAlreadyStructuredLyrics(description)));
+
+      if (shouldKeepExact) {
+        updateJob(jobId, {
+          status: 'writing-lyrics',
+          progress: 22,
+          stageLabel: 'Mantendo sua letra exatamente como enviada (sem reescrever)...',
+        });
+        const cleaned = cleanUserPastedLyrics(description);
+        title = title || cleaned.title || description.split(/[,.!?\n]/)[0].trim().slice(0, 38) || 'História Cantada';
+        lyrics = cleaned.lyrics;
+        updateJob(jobId, { title });
+      } else {
+        updateJob(jobId, {
+          status: 'writing-lyrics',
+          progress: 22,
+          stageLabel:
+            payload.mode === 'story'
+              ? 'Adaptando sua história preservando suas palavras e sentido original...'
+              : 'Escrevendo letra estruturada com metatags musicais...',
+        });
+        const generated = await generateLyricsFromBrief(settings, {
+          prompt: description || title || 'Canção autoral inspiradora',
+          genres,
+          instruments,
+          voice,
+          isStory: payload.mode === 'story',
+          storyTone: payload.storyTone,
+          storyFidelity: fidelity,
+        });
+        title = title || generated.title;
+        lyrics = generated.lyrics;
+        updateJob(jobId, { title });
+      }
     } else {
       title = title || (description ? description.slice(0, 38) : 'Faixa StudioWave AI');
       updateJob(jobId, { title });
@@ -629,6 +653,7 @@ app.post('/api/lyrics/generate', async (req, res) => {
       voice: { ...DEFAULT_VOICE, ...(req.body?.voice || {}) },
       isStory: Boolean(req.body?.isStory),
       storyTone: req.body?.storyTone,
+      storyFidelity: req.body?.storyFidelity || 'faithful',
     });
     res.json(result);
   } catch (err) {
@@ -645,6 +670,7 @@ app.post('/api/story/lyrics-variations', async (req, res) => {
       instruments: req.body?.instruments || [],
       voice: { ...DEFAULT_VOICE, ...(req.body?.voice || {}) },
       storyTone: req.body?.storyTone,
+      storyFidelity: req.body?.storyFidelity || 'faithful',
       count: Number(req.body?.count || 3),
       existingTitles: Array.isArray(req.body?.existingTitles) ? req.body.existingTitles : [],
     });

@@ -4,6 +4,7 @@ export type AudioFormat = 'mp3' | 'wav';
 
 export type NavSection = 'create' | 'story' | 'library' | 'explore' | 'favorites';
 export type CreationTab = 'auto' | 'custom' | 'story';
+export type StoryFidelityMode = 'exact' | 'faithful' | 'creative';
 
 export interface VoiceConfig {
   formation: string;

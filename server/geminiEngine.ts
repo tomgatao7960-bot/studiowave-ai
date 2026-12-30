@@ -9,7 +9,7 @@ import {
   VoiceConfig,
 } from './types.js';
 import { DEFAULT_VOICE, estimateSyncedLyrics } from './promptBuilder.js';
-import { replaceRezaWithOracao } from './lyricsPronunciation.js';
+import { cleanUserPastedLyrics, detectAlreadyStructuredLyrics, replaceRezaWithOracao } from './lyricsPronunciation.js';
 
 function createClient(apiKey: string) {
   return new GoogleGenAI({
@@ -347,11 +347,27 @@ export async function generateLyricsFromBrief(
     voice: VoiceConfig;
     isStory?: boolean;
     storyTone?: string;
+    storyFidelity?: 'exact' | 'faithful' | 'creative';
   }
 ): Promise<{ title: string; lyrics: string }> {
   const brief = params.prompt.trim() || 'Uma canção emocionante sobre sonhos e superação';
   const genresText = params.genres.join(', ') || 'MPB';
   const lang = params.voice.language || 'Português (Brasil)';
+  const fidelity = params.storyFidelity || 'faithful';
+
+  // If user requested exact mode OR pasted already-formatted lyrics in faithful mode, preserve verbatim!
+  if (
+    params.isStory &&
+    (fidelity === 'exact' || (fidelity === 'faithful' && detectAlreadyStructuredLyrics(brief)))
+  ) {
+    const cleaned = cleanUserPastedLyrics(brief);
+    return {
+      title: replaceRezaWithOracao(
+        cleaned.title || brief.split(/[,.!?\n]/)[0].trim().slice(0, 38) || 'História Cantada'
+      ),
+      lyrics: cleaned.lyrics,
+    };
+  }
 
   if (!settings.geminiApiKey) {
     const cleanTitle = brief.split(/[,.!?]/)[0].trim().slice(0, 38) || 'Canção Original';
@@ -399,10 +415,17 @@ Em ${genresText}, nossa canção vai ecoar
 
   try {
     const ai = createClient(settings.geminiApiKey);
+    const fidelityBlock =
+      fidelity === 'creative'
+        ? `- Pode expandir criativamente a história, mantendo os personagens, nomes e ideia central.`
+        : `- REGRA DE FIDELIDADE MÁXIMA (CRÍTICO): MANTENHA O MÁXIMO POSSÍVEL DAS PALAVRAS, FRASES, NOMES E SENTIDO EXATO DO TEXTO ENVIADO PELO USUÁRIO!
+- PROIBIDO inventar fatos, personagens, lugares ou metáforas aleatórias que mudem o sentido do que o usuário escreveu!
+- Reaproveite literalmente as frases mais fortes do texto original, fazendo apenas ajustes mínimos de ritmo e rima leve para ficar gostoso de cantar, respeitando a ordem exata da história.`;
+
     const storyInstruction = params.isStory
       ? `IMPORTANTE — MODO HISTÓRIA CANTADA (${params.storyTone || 'Emocionante'}):
-Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA com DICÇÃO PERFEITA e ALINHAMENTO MUSICAL IMPECÁVEL entre a voz e o arranjo instrumental:
-- Preserve personagens, nomes, virada emocional e desfecho da história;
+Adapte o texto enviado em uma MÚSICA NARRATIVA FIEL com DICÇÃO PERFEITA e ALINHAMENTO MUSICAL IMPECÁVEL:
+${fidelityBlock}
 - Use versos CURTOS e CLAROS (5 a 9 palavras por linha, 8 a 11 sílabas poéticas, em estrofes de 4 linhas) para que o cantor nunca atropele nem corte nenhuma palavra;
 - NUNCA escreva rótulos de falante como "Voz 1 (Homem):", "Mulher:", "Narrador:" nem rubricas entre parênteses no meio dos versos — coloque APENAS o texto que será cantado;
 - Evite excesso de aspas, reticências ou palavras hifenizadas longas;
@@ -469,6 +492,7 @@ export async function generateLyricVariations(
     instruments: string[];
     voice: VoiceConfig;
     storyTone?: string;
+    storyFidelity?: 'exact' | 'faithful' | 'creative';
     count?: number;
     existingTitles?: string[];
   }
@@ -477,6 +501,7 @@ export async function generateLyricVariations(
   const count = Math.max(2, Math.min(4, params.count || 3));
   const genresText = params.genres.join(', ') || 'MPB, Acústico';
   const lang = params.voice.language || 'Português (Brasil)';
+  const fidelity = params.storyFidelity || 'faithful';
   const existingList = (params.existingTitles || []).filter(Boolean);
 
   const isComedy =
@@ -505,11 +530,15 @@ ${isComedy ? 'MODO ZOEIRA/COMÉDIA ATIVADO: faça rimas hilárias, debochadas e 
 ${avoidNote}
 
 Regras obrigatórias de qualidade musical para TODAS as ${count} opções:
-- Expanda e transforme o trecho da história em uma música completa (começo, desenvolvimento, refrão marcante, ponte e final);
+- REGRA DE FIDELIDADE MÁXIMA (CRÍTICO): PRESERVE AO MÁXIMO as palavras originais, frases marcantes, nomes, fatos e o sentido exato do texto enviado pelo usuário! PROIBIDO inventar fatos ou metáforas desconexas que mudem o sentido da letra/história;
+${
+  fidelity === 'creative'
+    ? '- Mantenha a história fiel e dê 3 pegadas criativas diferentes (1. Fiel & Emocionante, 2. Narrativa Cinematográfica, 3. Refrão Chiclete & Vibrante);'
+    : '- Opção 1 DEVE ser "🔒 Máxima Fidelidade ao Texto" (mantendo quase literalmente as frases exatas do usuário, apenas organizadas em versos cantáveis com rima leve);\n- Opção 2 DEVE ser "🎵 Fiel com Refrão Marcante" (mantendo todos os fatos e frases do usuário intactos e destacando o refrão com as próprias ideias dele);\n- Opção 3 DEVE ser "✨ Fiel & Poética" (um pouco mais melódica, mas ainda 100% fiel a cada frase, nome e sentido do texto enviado);'
+}
 - Use versos CURTOS e CLAROS (5 a 9 palavras por linha, 8 a 11 sílabas poéticas, em estrofes de 4 linhas) para a dicção ficar cristalina e nunca cortar palavras;
 - NUNCA coloque rótulos de falante ("Voz 1:", "Homem:", "Mulher:", "Narrador:") nem rubricas entre parênteses no meio dos versos — escreva apenas o que o cantor vai cantar;
 - NUNCA use as palavras "reza", "rezar", "rezo", "rezando" ou variações — use SEMPRE "oração", "orar", "oro", "orando";
-- Cada opção deve ter uma abordagem distinta (ex: 1. Poética & Emocionante, 2. Narrativa Cinematográfica fiel às cenas, 3. Refrão Chiclete & Vibrante);
 - Use tags simples: [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Ponte], [Refrão], [Outro].
 
 Trecho da história fornecido pelo usuário:

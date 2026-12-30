@@ -121,6 +121,7 @@ export const musicEngineService = {
     voice: VoiceConfig;
     isStory?: boolean;
     storyTone?: string;
+    storyFidelity?: 'exact' | 'faithful' | 'creative';
   }): Promise<{ title: string; lyrics: string }> {
     return apiRequest<{ title: string; lyrics: string }>('/lyrics/generate', {
       method: 'POST',
@@ -134,6 +135,7 @@ export const musicEngineService = {
     instruments: string[];
     voice: VoiceConfig;
     storyTone?: string;
+    storyFidelity?: 'exact' | 'faithful' | 'creative';
     count?: number;
     existingTitles?: string[];
   }): Promise<{ variations: LyricVariation[] }> {
@@ -172,6 +174,7 @@ export const musicEngineService = {
     storyText?: string;
     storyTone?: string;
     storyArrangement?: 'cinematic' | 'intimate' | 'groove';
+    storyFidelity?: 'exact' | 'faithful' | 'creative';
     storyMode?: 'single' | 'saga';
   }): Promise<GenerationJob> {
     return apiRequest<GenerationJob>('/generate', {

@@ -86,6 +86,87 @@ export function mapLanguageToIsoCode(language?: string): string {
   return 'pt';
 }
 
+const SECTION_MARKER_REGEX =
+  /^\s*[*_`#]*\s*\[(?:intro|verso(?:\s*\d*)?|pr[eé]-?refr[aã]o|refr[aã]o(?:\s*final)?|ponte|solo(?:\s*instrumental)?|outro|final|verse(?:\s*\d*)?|pre-?chorus|chorus|bridge)\]\s*[*_`]*\s*$/im;
+
+/**
+ * Detects if the user already pasted a formatted song lyric (e.g. with [Verso 1]/[Refrão]
+ * or poetic stanzas) instead of raw prose, so we NEVER let an AI rewrite their words.
+ */
+export function detectAlreadyStructuredLyrics(text: string): boolean {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return false;
+  if (SECTION_MARKER_REGEX.test(trimmed)) return true;
+
+  const nonEmptyLines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (nonEmptyLines.length >= 6) {
+    const shortLines = nonEmptyLines.filter((l) => l.length <= 72).length;
+    if (shortLines / nonEmptyLines.length >= 0.78) return true;
+  }
+  return false;
+}
+
+/**
+ * Cleans markdown wrappers (like `*[Verso 1]*`, `### Título`) and accidental chat preambles
+ * (like "Entendi, deixei a letra assim:") while keeping 100% of the user's actual sung words untouched.
+ */
+export function cleanUserPastedLyrics(rawText: string): { title?: string; lyrics: string } {
+  const rawLines = (rawText || '').split(/\r?\n/);
+  let extractedTitle: string | undefined;
+  const outLines: string[] = [];
+  let seenFirstHeaderOrHeading = false;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i].trim();
+    if (!line) {
+      if (outLines.length > 0 && outLines[outLines.length - 1] !== '') outLines.push('');
+      continue;
+    }
+
+    // Markdown heading like "### Meu Amor Dedicado" -> extract as title if at top
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch && outLines.length === 0) {
+      extractedTitle = headingMatch[1].replace(/[*_`]/g, '').trim();
+      seenFirstHeaderOrHeading = true;
+      continue;
+    }
+
+    // Strip accidental AI chat intro lines before the first heading/section (e.g. "Entendi, Roseli: ...")
+    if (
+      !seenFirstHeaderOrHeading &&
+      outLines.length === 0 &&
+      i <= 2 &&
+      /^(?:entendi|claro|aqui\s+est[aá]|pronto|certo|perfeito|com\s+certeza|segue\s+a\s+letra)/i.test(line) &&
+      (SECTION_MARKER_REGEX.test(rawText) || /^#{1,4}\s+/m.test(rawText))
+    ) {
+      continue;
+    }
+
+    // Normalize markdown-wrapped section tags like "*[Verso 1]*" or "**[Refrão final]**" -> "[Verso 1]"
+    const wrappedTag = line.match(/^[*_`#\s]*(\[[^\]]+\])[*_`:\s]*$/);
+    if (wrappedTag) {
+      seenFirstHeaderOrHeading = true;
+      outLines.push(wrappedTag[1]);
+      continue;
+    }
+
+    // Preserve user's exact words, removing only stray markdown asterisks at edges
+    outLines.push(line.replace(/^\*+|\*+$/g, '').trim());
+  }
+
+  let lyrics = outLines.join('\n').trim();
+  if (lyrics && !/^\[/m.test(lyrics)) {
+    lyrics = `[Verso 1]\n${lyrics}`;
+  }
+  return {
+    title: extractedTitle,
+    lyrics: replaceRezaWithOracao(lyrics),
+  };
+}
+
 // Foreign brands, internet/tech terms, and Brazilian names frequently mispronounced by multilingual vocal models
 const PT_BR_PHONETIC_REPLACEMENTS: Array<[RegExp, string]> = [
   // Shopping, apps & tech brands

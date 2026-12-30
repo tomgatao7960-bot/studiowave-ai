@@ -21,7 +21,7 @@ import {
 import { STORY_TEMPLATES, STORY_TONES } from '../data/presets';
 import { DEFAULT_VOICE_CONFIG } from '../data/voices';
 import { musicEngineService } from '../services/musicEngineService';
-import { LyricVariation, SagaChapterPlan, SagaPlanResponse, VoiceConfig } from '../types/music';
+import { LyricVariation, SagaChapterPlan, SagaPlanResponse, StoryFidelityMode, VoiceConfig } from '../types/music';
 import { formatMinSec, guardLyricsForDuration } from '../utils/durationGuard';
 import { GenreSelector } from './GenreSelector';
 import { InstrumentBank } from './InstrumentBank';
@@ -33,6 +33,7 @@ interface StoryModeViewProps {
     storyText: string;
     storyTone: string;
     storyArrangement: 'cinematic' | 'intimate' | 'groove';
+    storyFidelity: StoryFidelityMode;
     lyrics: string;
     genres: string[];
     instruments: string[];
@@ -65,6 +66,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
   const [storyText, setStoryText] = useState('');
   const [storyTone, setStoryTone] = useState(STORY_TONES[0].id);
   const [storyArrangement, setStoryArrangement] = useState<'cinematic' | 'intimate' | 'groove'>('cinematic');
+  const [storyFidelity, setStoryFidelity] = useState<StoryFidelityMode>('faithful');
   const [chapterCount, setChapterCount] = useState(3);
   const [genres, setGenres] = useState<string[]>(['MPB', 'Acústico/Unplugged']);
   const [instruments, setInstruments] = useState<string[]>([
@@ -124,6 +126,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
         instruments,
         voice,
         storyTone,
+        storyFidelity,
         count: 3,
         existingTitles,
       });
@@ -186,6 +189,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
         voice,
         isStory: true,
         storyTone,
+        storyFidelity,
       });
       if (!title.trim()) setTitle(res.title);
       setSingleLyrics(res.lyrics);
@@ -237,6 +241,20 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
   const storyWordCount = useMemo(() => {
     const trimmed = storyText.trim();
     return trimmed ? trimmed.split(/\s+/).length : 0;
+  }, [storyText]);
+
+  const looksLikeReadyLyrics = useMemo(() => {
+    const t = storyText.trim();
+    if (!t) return false;
+    if (/\[(?:intro|verso|pr[eé]-?refr[aã]o|refr[aã]o|ponte|solo|outro|final|verse|chorus|bridge)/i.test(t)) {
+      return true;
+    }
+    const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length >= 6) {
+      const shortCount = lines.filter((l) => l.length <= 72).length;
+      if (shortCount / lines.length >= 0.78) return true;
+    }
+    return false;
   }, [storyText]);
 
   return (
@@ -335,8 +353,16 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
           className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D12] p-3.5 text-sm leading-relaxed text-white placeholder-zinc-500 focus:border-violet-500/50 focus:outline-none"
         />
 
-        <div className="flex items-center justify-between text-[11px] text-zinc-500">
-          <span>{storyWordCount > 0 ? `${storyWordCount} palavras coladas` : 'Aguardando trecho da história'}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{storyWordCount > 0 ? `${storyWordCount} palavras coladas` : 'Aguardando trecho ou letra'}</span>
+            {looksLikeReadyLyrics && storyFidelity !== 'creative' && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                <Check className="h-3 w-3" />
+                Letra pronta detectada — vai cantar suas palavras exatas sem reescrever!
+              </span>
+            )}
+          </div>
           {storyText.trim().length > 0 && (
             <button
               type="button"
@@ -353,6 +379,58 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
             </button>
           )}
         </div>
+
+        {/* Fidelity Control: Preserve User's Exact Lyrics / Words */}
+        {storyMode === 'single' && (
+          <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                🔒 Fidelidade à Sua Letra / História
+              </span>
+              <span className="text-[10px] text-zinc-400">
+                Escolha o quanto a IA pode mexer no texto enviado
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              {(
+                [
+                  {
+                    id: 'exact' as const,
+                    label: '📌 Texto Exato (0% alteração)',
+                    desc: 'Canta exatamente as palavras que você colou, sem a IA mudar nada',
+                  },
+                  {
+                    id: 'faithful' as const,
+                    label: '🔒 Fiel ao Máximo (Padrão)',
+                    desc: 'Se for letra pronta, mantém exata; se for história, preserva suas frases e sentido',
+                  },
+                  {
+                    id: 'creative' as const,
+                    label: '✨ Criativo (Expandir com IA)',
+                    desc: 'Deixa a IA reescrever e criar novas rimas a partir da sua ideia',
+                  },
+                ] as const
+              ).map((opt) => {
+                const active = storyFidelity === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStoryFidelity(opt.id)}
+                    className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                      active
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-100'
+                        : 'border-white/[0.07] bg-[#0D0D12]/80 text-zinc-300 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">{opt.label}</div>
+                    <div className="mt-0.5 text-[10px] text-zinc-400 leading-snug">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Narrative Tone & Chapter Count */}
         <div className="space-y-2 pt-1">
@@ -741,6 +819,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
                                   storyText: storyText.trim(),
                                   storyTone,
                                   storyArrangement,
+                                  storyFidelity,
                                   lyrics: v.lyrics,
                                   genres,
                                   instruments,
@@ -819,6 +898,7 @@ export const StoryModeView: React.FC<StoryModeViewProps> = ({
                 storyText: storyText.trim(),
                 storyTone,
                 storyArrangement,
+                storyFidelity,
                 lyrics: singleLyrics.trim(),
                 genres,
                 instruments,

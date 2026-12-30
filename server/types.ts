@@ -111,6 +111,7 @@ export interface GenerateMusicPayload {
   storyText?: string;
   storyTone?: string;
   storyArrangement?: 'cinematic' | 'intimate' | 'groove';
+  storyFidelity?: 'exact' | 'faithful' | 'creative';
   storyMode?: 'single' | 'saga';
   sagaId?: string;
   sagaTitle?: string;
