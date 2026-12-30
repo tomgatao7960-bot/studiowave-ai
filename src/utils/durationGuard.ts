@@ -27,8 +27,8 @@ export function guardLyricsForDuration(
   maxCharCeiling = 4600
 ): LyricTrimResult {
   const maxSeconds = Math.max(30, Math.min(HARD_MAX_SECONDS, Math.round(maxDurationSec || 300)));
-  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 8.2)));
-  const maxWords = Math.max(40, Math.min(Math.floor(maxChars / 5.0), Math.floor(maxSeconds * 1.85)));
+  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 7.4)));
+  const maxWords = Math.max(40, Math.min(Math.floor(maxChars / 5.2), Math.floor(maxSeconds * 1.55)));
 
   const lines = (rawLyrics || '').split(/\r?\n/);
   let totalWords = 0;
@@ -38,7 +38,7 @@ export function guardLyricsForDuration(
     totalWords += t.split(/\s+/).filter(Boolean).length;
   }
 
-  const estimatedSeconds = Math.round(totalWords / 1.85);
+  const estimatedSeconds = Math.round(totalWords / 1.55);
 
   const kept: string[] = [];
   let usedWords = 0;

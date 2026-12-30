@@ -399,11 +399,13 @@ Em ${genresText}, nossa canção vai ecoar
     const ai = createClient(settings.geminiApiKey);
     const storyInstruction = params.isStory
       ? `IMPORTANTE — MODO HISTÓRIA CANTADA (${params.storyTone || 'Emocionante'}):
-Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA com ALINHAMENTO MUSICAL IMPECÁVEL entre a voz e o arranjo instrumental:
+Transforme a história fornecida em uma MÚSICA NARRATIVA COMPLETA com DICÇÃO PERFEITA e ALINHAMENTO MUSICAL IMPECÁVEL entre a voz e o arranjo instrumental:
 - Preserve personagens, nomes, virada emocional e desfecho da história;
-- Use MÉTRICA CANTÁVEL RÍGIDA (versos equilibrados de 8 a 12 sílabas poéticas em estrofes regulares de 4 linhas — nunca escreva frases longas em prosa!) para que a voz encaixe no tempo exato dos instrumentos sem atropelar o compasso;
-- Estruture a dinâmica da narrativa com [Intro], [Verso 1] (abertura íntima), [Pré-Refrão] (crescendo), [Refrão] (tema central marcante), [Verso 2] (virada da história), [Solo Instrumental], [Ponte] (clímax emocionante), [Refrão] e [Outro] (desfecho suave).`
-      : `Escreva uma letra profissional, poética, natural de cantar (métrica musical real, rimas orgânicas e refrão chiclete).`;
+- Use versos CURTOS e CLAROS (5 a 9 palavras por linha, 8 a 11 sílabas poéticas, em estrofes de 4 linhas) para que o cantor nunca atropele nem corte nenhuma palavra;
+- NUNCA escreva rótulos de falante como "Voz 1 (Homem):", "Mulher:", "Narrador:" nem rubricas entre parênteses no meio dos versos — coloque APENAS o texto que será cantado;
+- Evite excesso de aspas, reticências ou palavras hifenizadas longas;
+- Estruture com tags simples: [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Solo Instrumental], [Ponte], [Refrão] e [Outro].`
+      : `Escreva uma letra profissional, poética e natural de cantar (versos curtos de 5 a 9 palavras, rimas orgânicas e refrão marcante, sem rótulos como "Voz 1:" nem rubricas no meio das estrofes).`;
 
     const isComedy =
       params.genres.some((g) => /zoeira|comédia|cômico|paródia|engraçada|resenha/i.test(g)) ||
@@ -501,9 +503,10 @@ ${avoidNote}
 
 Regras obrigatórias de qualidade musical para TODAS as ${count} opções:
 - Expanda e transforme o trecho da história em uma música completa (começo, desenvolvimento, refrão marcante, ponte e final);
-- Use MÉTRICA CANTÁVEL RÍGIDA (versos de 8 a 12 sílabas poéticas em estrofes equilibradas de 4 linhas) para os instrumentos e o vocal ficarem perfeitamente alinhados;
+- Use versos CURTOS e CLAROS (5 a 9 palavras por linha, 8 a 11 sílabas poéticas, em estrofes de 4 linhas) para a dicção ficar cristalina e nunca cortar palavras;
+- NUNCA coloque rótulos de falante ("Voz 1:", "Homem:", "Mulher:", "Narrador:") nem rubricas entre parênteses no meio dos versos — escreva apenas o que o cantor vai cantar;
 - Cada opção deve ter uma abordagem distinta (ex: 1. Poética & Emocionante, 2. Narrativa Cinematográfica fiel às cenas, 3. Refrão Chiclete & Vibrante);
-- Use tags [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Ponte], [Refrão], [Outro].
+- Use tags simples: [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Ponte], [Refrão], [Outro].
 
 Trecho da história fornecido pelo usuário:
 """

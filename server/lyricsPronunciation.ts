@@ -1,0 +1,272 @@
+/**
+ * Prepares lyrics specifically for AI singing engines (ACE-Step v1.5 / HeartMuLa)
+ * WITHOUT altering the lyrics displayed to the user in the UI/karaoke.
+ *
+ * Solves two major issues in Brazilian Portuguese sung stories:
+ * 1. Word cutting / swallowing: strips speaker labels ("Voz 1 (Homem):"), markdown,
+ *    inline stage directions "(risos)", and splits overly long lines so the singer
+ *    never rushes or truncates phrases.
+ * 2. Mispronunciations (e.g. "Shopee", "Thaís", "WhatsApp", "iPhone"): converts
+ *    common foreign brands/loanwords and silent-H Brazilian names into natural
+ *    Brazilian Portuguese phonetic spelling ONLY for the vocal synthesizer.
+ */
+
+export function mapLanguageToIsoCode(language?: string): string {
+  const l = (language || '').toLowerCase();
+  if (l.includes('ingl') || l === 'en') return 'en';
+  if (l.includes('espanh') || l === 'es') return 'es';
+  if (l.includes('ital') || l === 'it') return 'it';
+  if (l.includes('franc') || l === 'fr') return 'fr';
+  if (l.includes('japon') || l === 'ja') return 'ja';
+  return 'pt';
+}
+
+// Foreign brands, internet/tech terms, and Brazilian names frequently mispronounced by multilingual vocal models
+const PT_BR_PHONETIC_REPLACEMENTS: Array<[RegExp, string]> = [
+  // Shopping, apps & tech brands
+  [/\bshopee\b/gi, 'Chópi'],
+  [/\bshein\b/gi, 'Chêin'],
+  [/\bifood\b/gi, 'Aifúdi'],
+  [/\bwhatsapp\b/gi, 'Uatizápi'],
+  [/\bwhats\b/gi, 'Uátis'],
+  [/\biphone\b/gi, 'Aifône'],
+  [/\byoutube\b/gi, 'Iutúbi'],
+  [/\binstagram\b/gi, 'Instagrã'],
+  [/\binsta\b/gi, 'Ínsta'],
+  [/\btiktok\b/gi, 'Tiqui Tóqui'],
+  [/\bnetflix\b/gi, 'Nétiflix'],
+  [/\bspotify\b/gi, 'Espótifái'],
+  [/\bfacebook\b/gi, 'Fêissibúqui'],
+  [/\bgoogle\b/gi, 'Gúgou'],
+  [/\bwi-?fi\b/gi, 'Uái Fái'],
+  [/\bbluetooth\b/gi, 'Blutúfi'],
+  [/\bchatgpt\b/gi, 'Cháti Gê Pê Tê'],
+  [/\bfree\s*fire\b/gi, 'Fri Fáier'],
+  [/\bminecraft\b/gi, 'Mainecréfti'],
+  [/\broblox\b/gi, 'Róbloquis'],
+  [/\bplaystation\b/gi, 'Plêistêichon'],
+  [/\bxbox\b/gi, 'Équis Bóquis'],
+  [/\bpix\b/gi, 'Píquis'],
+  [/\buber\b/gi, 'Úber'],
+  [/\bdelivery\b/gi, 'Delíveri'],
+  [/\bstreaming\b/gi, 'Estrímin'],
+  [/\bpodcast\b/gi, 'Pódiquésti'],
+  [/\bonline\b/gi, 'Onlaine'],
+  [/\boffline\b/gi, 'Ófilaine'],
+  [/\bapp\b/gi, 'épi'],
+  [/\bapps\b/gi, 'épis'],
+  [/\bselfie\b/gi, 'sélfi'],
+  [/\bcrush\b/gi, 'crâchi'],
+  [/\bfake\b/gi, 'fêiqui'],
+  [/\blive\b/gi, 'láivi'],
+  [/\bshow\b/gi, 'chôu'],
+  [/\bshows\b/gi, 'chôus'],
+  [/\bplay\b/gi, 'plêi'],
+  [/\bshopping\b/gi, 'chópin'],
+  [/\bfeedback\b/gi, 'fidibéqui'],
+  [/\bhome\s*office\b/gi, 'rôme ófissi'],
+  [/\bweekend\b/gi, 'uíquendi'],
+  [/\bworkout\b/gi, 'uórcauti'],
+  [/\bfitness\b/gi, 'fítiness'],
+  [/\bdj\b/gi, 'Didjêi'],
+  [/\bok\b/gi, 'oquêi'],
+  [/\bpc\b/gi, 'Pê Cê'],
+  [/\btv\b/gi, 'Tê Vê'],
+
+  // Brazilian names where silent 'h', 'th', 'ph', or missing accents cause foreign pronunciation
+  [/\btha[ií]s\b/gi, 'Taís'],
+  [/\bthays\b/gi, 'Taís'],
+  [/\bthais\b/gi, 'Taís'],
+  [/\bthiago\b/gi, 'Tiago'],
+  [/\bthales\b/gi, 'Tales'],
+  [/\bthayn[aá]\b/gi, 'Tainá'],
+  [/\bthain[aá]\b/gi, 'Tainá'],
+  [/\bthayane\b/gi, 'Taiane'],
+  [/\bthaiane\b/gi, 'Taiane'],
+  [/\bthayssa\b/gi, 'Taíssa'],
+  [/\bmatheus\b/gi, 'Mateus'],
+  [/\barthur\b/gi, 'Artur'],
+  [/\braphael\b/gi, 'Rafael'],
+  [/\bsophia\b/gi, 'Sofia'],
+  [/\bnath[aá]lia\b/gi, 'Natália'],
+  [/\bstephan(?:y|ie)\b/gi, 'Estéfani'],
+  [/\bjonathan\b/gi, 'Jônatan'],
+  [/\bjhonatan\b/gi, 'Jônatan'],
+  [/\brhuan\b/gi, 'Ruan'],
+  [/\bla[ií]s\b/gi, 'Laís'],
+  [/\bra[ií]ssa\b/gi, 'Raíssa'],
+  [/\bthatiane\b/gi, 'Tatiane'],
+  [/\bthamires\b/gi, 'Tamires'],
+  [/\bthayl[aá]\b/gi, 'Tailá'],
+  [/\bthéo\b/gi, 'Téo'],
+  [/\btheo\b/gi, 'Téo'],
+  [/\bthomas\b/gi, 'Tomás'],
+  [/\bthomaz\b/gi, 'Tomás'],
+  [/\bwellington\b/gi, 'Uélinton'],
+  [/\bwilliam\b/gi, 'Uíliam'],
+  [/\bwesley\b/gi, 'Uéslei'],
+  [/\bwendell\b/gi, 'Uêndel'],
+  [/\bwallace\b/gi, 'Uálace'],
+  [/\bwaldir\b/gi, 'Valdir'],
+  [/\bwagner\b/gi, 'Vágner'],
+  [/\bwalter\b/gi, 'Válter'],
+  [/\bwanda\b/gi, 'Vanda'],
+  [/\bwhindersson\b/gi, 'Uínderson'],
+
+  // General Brazilian Portuguese silent-H patterns (e.g. any other Th+vowel / Ph+vowel name)
+  [/\bTh([aeiouáéíóúâêôãõ])/g, 'T$1'],
+  [/\bth([aeiouáéíóúâêôãõ])/g, 't$1'],
+  [/\bPh([aeiouáéíóúâêôãõ])/g, 'F$1'],
+  [/\bph([aeiouáéíóúâêôãõ])/g, 'f$1'],
+];
+
+/**
+ * Applies phonetic Brazilian Portuguese spelling ONLY to text sent to the vocal engine.
+ */
+export function applyPortuguesePhonetics(text: string): string {
+  let out = text;
+  for (const [pattern, replacement] of PT_BR_PHONETIC_REPLACEMENTS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
+/**
+ * Splits overly long sung lines (> 11 words) cleanly into two balanced lines
+ * so ACE-Step / HeartMuLa never rushes or cuts off syllables at the end of a phrase.
+ */
+function splitLongSingableLine(line: string): string[] {
+  const words = line.split(/\s+/).filter(Boolean);
+  if (words.length <= 11) return [line];
+
+  // Try splitting on a natural pause (comma / semicolon) near the middle first
+  const mid = Math.floor(line.length / 2);
+  let bestComma = -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === ',' || line[i] === ';' || line[i] === '—') {
+      const dist = Math.abs(i - mid);
+      if (dist < bestDist && i > 12 && i < line.length - 12) {
+        bestDist = dist;
+        bestComma = i;
+      }
+    }
+  }
+  if (bestComma !== -1) {
+    const left = line.slice(0, bestComma).trim();
+    const right = line.slice(bestComma + 1).trim();
+    if (left && right) return [left, right];
+  }
+
+  // Otherwise split evenly by word count
+  const half = Math.ceil(words.length / 2);
+  return [words.slice(0, half).join(' '), words.slice(half).join(' ')];
+}
+
+/**
+ * Cleans and normalizes lyrics for vocal synthesis (ACE-Step v1.5 / HeartMuLa):
+ * - Canonical short section tags only ([Intro], [Verse], [Pre-Chorus], [Chorus], [Bridge], [Instrumental], [Outro])
+ * - Removes speaker labels ("Voz 1 (Homem):", "Narrador:", "Mulher:")
+ * - Removes inline parenthetical stage directions "(risadas)", markdown, and quotes
+ * - Replaces hyphens inside compound words with spaces so syllables aren't clipped
+ * - Applies Brazilian Portuguese phonetic spelling when language is Portuguese
+ * - Splits overly long lines so no words are rushed or cut off
+ */
+export function prepareLyricsForVocalEngine(
+  rawLyrics: string,
+  options: {
+    instrumentalOnly?: boolean;
+    language?: string;
+  } = {}
+): string {
+  if (options.instrumentalOnly) {
+    return '[Instrumental]';
+  }
+
+  const iso = mapLanguageToIsoCode(options.language);
+  const lines = (rawLyrics || '').split(/\r?\n/);
+  const cleaned: string[] = [];
+
+  for (const raw of lines) {
+    // Strip markdown bold/italic/heading syntax
+    let line = raw
+      .replace(/^#+\s*/, '')
+      .replace(/[*_`~]/g, '')
+      .trim();
+
+    if (!line) {
+      if (cleaned.length > 0 && cleaned[cleaned.length - 1] !== '') {
+        cleaned.push('');
+      }
+      continue;
+    }
+
+    // Skip pure stage direction lines like "(Violão dedilhado suave)"
+    if (/^\(.*\)$/.test(line)) continue;
+
+    // Canonicalize section markers — ALWAYS short & clean so ACE-Step NEVER sings them or drops the next line!
+    const tagMatch = line.match(/^\[([^\]]+)\]$/);
+    if (tagMatch) {
+      const inner = tagMatch[1].toLowerCase();
+      if (inner.includes('intro')) cleaned.push('[Intro]');
+      else if (inner.includes('pré-refrão') || inner.includes('pre-refrao') || inner.includes('pre-chorus') || inner.includes('prechorus')) {
+        cleaned.push('[Pre-Chorus]');
+      } else if (inner.includes('refrão') || inner.includes('refrao') || inner.includes('chorus')) {
+        cleaned.push('[Chorus]');
+      } else if (inner.includes('ponte') || inner.includes('bridge')) {
+        cleaned.push('[Bridge]');
+      } else if (inner.includes('solo') || inner.includes('instrumental')) {
+        cleaned.push('[Instrumental]');
+      } else if (inner.includes('outro') || inner.includes('final')) {
+        cleaned.push('[Outro]');
+      } else {
+        cleaned.push('[Verse]');
+      }
+      continue;
+    }
+
+    // Remove speaker labels like "Voz 1 (Homem):", "Voz 2:", "Homem:", "Mulher:", "Narrador:", "Coro:"
+    line = line.replace(
+      /^(?:voz\s*\d*|homem|mulher|narrador(?:a)?|cantor(?:a)?|coro|dueto|galera|todos|backing(?:\s+vocals)?)\s*(?:\([^)]*\))?\s*[:\-–—]\s*/i,
+      ''
+    );
+
+    // Remove inline parenthetical cues like "(risos)", "(falado)", "(sussurrando)"
+    line = line.replace(/\([^)]*\)/g, ' ');
+
+    // Clean quotes, ellipsis, em-dashes, and stray symbols that trip vocal tokenizers
+    line = line
+      .replace(/["""''«»]/g, '')
+      .replace(/\.{2,}/g, ',')
+      .replace(/[—–]/g, ', ')
+      // Turn compound hyphens (e.g. "plástico-bolha") into clean space so both halves are pronounced clearly
+      .replace(/([A-Za-zÀ-ÿ])-([A-Za-zÀ-ÿ])/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([,!?.;:])/g, '$1')
+      .trim();
+
+    if (!line) continue;
+
+    // Apply Brazilian Portuguese phonetic spelling only for Portuguese vocals
+    if (iso === 'pt') {
+      line = applyPortuguesePhonetics(line);
+    }
+
+    // Split overly long lines so the vocalist breathes naturally and never cuts words
+    const balancedLines = splitLongSingableLine(line);
+    for (const part of balancedLines) {
+      if (part.trim()) cleaned.push(part.trim());
+    }
+  }
+
+  // Strip trailing empty lines
+  while (cleaned.length > 0 && cleaned[cleaned.length - 1] === '') {
+    cleaned.pop();
+  }
+
+  const joined = cleaned.join('\n').trim();
+  if (!joined) {
+    return '[Verse]\nUma nova canção nasce agora\n[Chorus]\nCantando com emoção e verdade';
+  }
+  return joined.slice(0, 4800);
+}

@@ -231,6 +231,7 @@ export async function generateWithColabAceStep(
     durationSec: number;
     instrumentalOnly: boolean;
     format?: AudioFormat;
+    vocalLanguage?: string;
   },
   onProgress?: (label: string, progress?: number) => void
 ): Promise<ExternalAudioResult> {
@@ -268,6 +269,8 @@ export async function generateWithColabAceStep(
     durationSec: cappedDuration,
     instrumentalOnly: params.instrumentalOnly,
     format: wantedFormat,
+    language: params.vocalLanguage || 'pt',
+    vocalLanguage: params.vocalLanguage || 'pt',
   });
 
   // 1. Try Async Queue (/jobs) first — completely immune to Cloudflare 100s HTTP 524 timeout!

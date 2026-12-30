@@ -57,6 +57,7 @@ import {
   generateMusicWithHeartMuLa,
   normalizeLyricsForHeartMula,
 } from './heartMulaEngine.js';
+import { mapLanguageToIsoCode } from './lyricsPronunciation.js';
 import { embedCoverAndMetadataIntoMp3 } from './mp3Tagger.js';
 import {
   AppSettings,
@@ -232,7 +233,8 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
       const cleanLyrics = normalizeLyricsForHeartMula(
         lyrics,
         instrumentalOnly,
-        payload.mode === 'story' ? payload.storyArrangement || 'cinematic' : undefined
+        payload.mode === 'story' ? payload.storyArrangement || 'cinematic' : undefined,
+        voice.language
       );
       const colabRes = await generateWithColabAceStep(
         settings,
@@ -242,6 +244,7 @@ async function runGenerationPipeline(jobId: string, payload: GenerateMusicPayloa
           durationSec: cappedDurationHint,
           instrumentalOnly,
           format: audioFormat,
+          vocalLanguage: mapLanguageToIsoCode(voice.language),
         },
         (stageLabel, progress) =>
           updateJob(jobId, { stageLabel, ...(progress !== undefined ? { progress } : {}) })
@@ -893,11 +896,13 @@ app.post('/api/tracks/:id/extend', (req, res) => {
             lyrics: normalizeLyricsForHeartMula(
               combinedLyrics,
               source.instrumentalOnly,
-              source.isStory ? source.storyArrangement || 'cinematic' : undefined
+              source.isStory ? source.storyArrangement || 'cinematic' : undefined,
+              source.voice.language
             ),
             durationSec: targetSec,
             instrumentalOnly: source.instrumentalOnly,
             format: settings.preferredAudioFormat,
+            vocalLanguage: mapLanguageToIsoCode(source.voice.language),
           },
           (stageLabel, progress) =>
             updateJob(jobId, { stageLabel, ...(progress !== undefined ? { progress } : {}) })

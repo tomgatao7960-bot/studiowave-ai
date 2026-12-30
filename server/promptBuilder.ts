@@ -78,8 +78,8 @@ export function enforceMaxDurationLyrics(
     return { trimmedLyrics: '', wasTrimmed: false, droppedLines: 0, maxSeconds };
   }
 
-  const maxWords = Math.max(40, Math.min(Math.floor(maxCharCeiling / 5.0), Math.floor(maxSeconds * 1.85)));
-  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 8.2)));
+  const maxWords = Math.max(40, Math.min(Math.floor(maxCharCeiling / 5.2), Math.floor(maxSeconds * 1.55)));
+  const maxChars = Math.min(maxCharCeiling, Math.max(320, Math.floor(maxSeconds * 7.4)));
 
   const lines = rawLyrics.split(/\r?\n/);
   const kept: string[] = [];

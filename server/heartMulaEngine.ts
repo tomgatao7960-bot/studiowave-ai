@@ -1,5 +1,6 @@
 import { AudioFormat, VoiceConfig } from './types.js';
 import { enforceMaxDurationLyrics, HARD_MAX_DURATION_SEC } from './promptBuilder.js';
+import { prepareLyricsForVocalEngine } from './lyricsPronunciation.js';
 
 const GENRE_EN_MAP: Record<string, string> = {
   'Sertanejo Raiz': 'traditional Brazilian sertanejo raiz, acoustic country viola',
@@ -207,73 +208,20 @@ export function buildHeartMulaStyleTags(req: HeartMulaRequest): string {
 
 /**
  * Normalizes Portuguese section tags ([Verso 1], [Refrão], [Ponte], [Final])
- * to standard English structural markers HeartMuLa follows cleanly,
- * while stripping parenthetical stage directions so the singer doesn't sing "(Violão dedilhado)".
+ * to clean canonical markers ([Intro], [Verse], [Pre-Chorus], [Chorus], [Bridge], [Outro]),
+ * removes speaker labels & inline stage directions, splits long lines, and applies
+ * PT-BR phonetic hints ONLY on the vocal engine copy so words aren't cut or mispronounced.
  */
 export function normalizeLyricsForHeartMula(
   rawLyrics: string,
   instrumentalOnly: boolean,
-  storyArrangement?: 'cinematic' | 'intimate' | 'groove'
+  _storyArrangement?: 'cinematic' | 'intimate' | 'groove',
+  language = 'Português (Brasil)'
 ): string {
-  if (instrumentalOnly) {
-    return '[Intro]\n[Instrumental]\n[Verse]\n[Chorus]\n[Outro]';
-  }
-
-  const lines = rawLyrics.split(/\r?\n/);
-  const cleaned: string[] = [];
-  const isCinematicStory = storyArrangement === 'cinematic';
-  const isIntimateStory = storyArrangement === 'intimate';
-
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) {
-      if (cleaned.length > 0 && cleaned[cleaned.length - 1] !== '') cleaned.push('');
-      continue;
-    }
-    // Skip stage directions in parentheses so the vocalist doesn't sing them
-    if (/^\(.*\)$/.test(line)) continue;
-
-    const tagMatch = line.match(/^\[([^\]]+)\]$/);
-    if (tagMatch) {
-      const inner = tagMatch[1].toLowerCase();
-      if (inner.includes('intro')) {
-        cleaned.push(isCinematicStory || isIntimateStory ? '[Intro - gentle warm instrumental theme]' : '[Intro]');
-      } else if (inner.includes('pré-refrão') || inner.includes('pre-refrao') || inner.includes('prechorus')) {
-        cleaned.push(isCinematicStory ? '[Pre-Chorus - instruments building with vocal]' : '[Prechorus]');
-      } else if (inner.includes('refrão') || inner.includes('refrao') || inner.includes('chorus')) {
-        cleaned.push(
-          isCinematicStory
-            ? '[Chorus - full lush arrangement locked with vocal]'
-            : isIntimateStory
-            ? '[Chorus - warm harmonious accompaniment]'
-            : '[Chorus]'
-        );
-      } else if (inner.includes('ponte') || inner.includes('bridge')) {
-        cleaned.push(isCinematicStory ? '[Bridge - emotional climax instruments swelling with vocal]' : '[Bridge]');
-      } else if (inner.includes('solo') || inner.includes('instrumental')) {
-        cleaned.push('[Instrumental]');
-      } else if (inner.includes('outro') || inner.includes('final')) {
-        cleaned.push(isCinematicStory || isIntimateStory ? '[Outro - soft warm resolution]' : '[Outro]');
-      } else {
-        cleaned.push(
-          isCinematicStory
-            ? '[Verse - soft intimate accompaniment clear vocal]'
-            : isIntimateStory
-            ? '[Verse - delicate sparse accompaniment]'
-            : '[Verse]'
-        );
-      }
-      continue;
-    }
-
-    cleaned.push(line);
-  }
-
-  const joined = cleaned.join('\n').trim();
-  if (!joined) {
-    return '[Verse]\nUma nova canção nasce agora\n[Chorus]\nCantando com emoção e verdade';
-  }
-  return joined.slice(0, 4800);
+  return prepareLyricsForVocalEngine(rawLyrics, {
+    instrumentalOnly,
+    language,
+  });
 }
 
 function parseGradioSseComplete(sseText: string): unknown[] | null {
@@ -390,7 +338,12 @@ export async function generateMusicWithHeartMuLa(
   const styleTags = buildHeartMulaStyleTags(safeReq);
   // Keep lyrics strictly <= 820 chars so both HeartMuLa servers accept reliably
   const guarded = enforceMaxDurationLyrics(req.lyrics, Math.min(cappedDuration, 140), 820);
-  const lyrics = normalizeLyricsForHeartMula(guarded.trimmedLyrics, req.instrumentalOnly).slice(0, 840);
+  const lyrics = normalizeLyricsForHeartMula(
+    guarded.trimmedLyrics,
+    req.instrumentalOnly,
+    req.storyArrangement,
+    req.voice.language
+  ).slice(0, 840);
 
   const officialAttempt = {
     name: 'heartmula-official',
