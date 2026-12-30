@@ -165,11 +165,11 @@ export function buildOptimizedMusicPrompt(input: BuildPromptInput): string {
       ? 'natural studio-polished human singing voice with authentic articulation and organic dynamics'
       : 'clean modern pop-polished vocal production';
 
-  const cappedSec = Math.max(30, Math.min(300, input.durationHint || (input.isStory ? 210 : 180)));
+  const cappedSec = Math.max(30, Math.min(HARD_MAX_DURATION_SEC, input.durationHint || (input.isStory ? 210 : 180)));
   const capMin = Math.floor(cappedSec / 60);
   const capRem = cappedSec % 60;
   const capFmt = `${capMin}:${capRem.toString().padStart(2, '0')}`;
-  const durationStr = `Target length around ${capFmt} (${cappedSec} seconds). STRICT LIMIT: do NOT exceed ${capFmt} (hard maximum 5:00 / 300 seconds).`;
+  const durationStr = `Target length around ${capFmt} (${cappedSec} seconds). STRICT LIMIT: do NOT exceed ${capFmt}.`;
 
   const parts: string[] = [];
 

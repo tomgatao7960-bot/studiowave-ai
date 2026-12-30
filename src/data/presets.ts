@@ -19,6 +19,8 @@ export const NEGATIVE_PROMPT_CHIPS = [
 
 export const AUTO_MOOD_CHIPS = [
   { label: 'Livre (IA escolhe tudo)', value: '' },
+  { label: 'Romântico Brasileiro ❤️', value: 'balada romântica brasileira apaixonada com violão, piano suave, saxofone e voz humana emocionada falando de amor verdadeiro' },
+  { label: 'Romântico Internacional (Slow Ballad) 🌹', value: 'balada romântica internacional estilo soft rock / power ballad com piano de cauda, cordas e refrão emocionante de amor' },
   { label: 'Gospel / Louvor & Adoração', value: 'gospel brasileiro emocionante, louvor e adoração com fé, esperança e coral vivo' },
   { label: 'Zoeira / Comédia Tirando Onda 😂', value: 'comédia musical super divertida, alto-astral e bem-humorada tirando onda com amigos, vocal expressivo e risadas' },
   { label: 'Emocionante & Poética', value: 'emocionante, nostálgica e cheia de alma' },
@@ -29,6 +31,7 @@ export const AUTO_MOOD_CHIPS = [
 
 export const STORY_TONES = [
   { id: 'Emocionante / Cinematográfico', label: 'Emocionante / Cinema', desc: 'Arco dramático tocante e grandioso' },
+  { id: 'Romance & Paixão', label: 'Romance & Paixão ❤️', desc: 'História de amor intensa, doce e arrepiante' },
   { id: 'Gospel / Testemunho & Fé', label: 'Gospel / Fé & Bíblia', desc: 'Histórias bíblicas, milagres e testemunhos' },
   { id: 'Zoeira / Tirando Onda (Comédia)', label: 'Zoeira / Tirando Onda 😂', desc: 'Divertida, debochada e engraçada com a galera' },
   { id: 'Conto Infantil / Mágico', label: 'Conto Infantil / Mágico', desc: 'Lúdico, encantador e cheio de fantasia' },
