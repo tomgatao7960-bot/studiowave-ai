@@ -6,6 +6,7 @@ import {
   Heart,
   Library,
   Settings,
+  Sliders,
   Smartphone,
   Sparkles,
   Wand2,
@@ -43,7 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ReactNode;
     badge?: number;
-    accent?: 'amber' | 'violet';
+    accent?: 'amber' | 'violet' | 'emerald';
   }> = [
     { id: 'create', label: 'Criar', icon: <Wand2 className="h-4 w-4" />, accent: 'amber' },
     {
@@ -52,6 +53,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <BookOpen className="h-4 w-4" />,
       badge: storiesCount || undefined,
       accent: 'violet',
+    },
+    {
+      id: 'harmonize',
+      label: 'Harmonizar & Consertar',
+      icon: <Sliders className="h-4 w-4" />,
+      accent: 'emerald',
     },
     {
       id: 'library',
@@ -96,6 +103,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const activeClass =
             item.accent === 'violet'
               ? 'bg-violet-500/15 text-violet-200 border border-violet-500/30 shadow-sm shadow-violet-500/10'
+              : item.accent === 'emerald'
+              ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35 shadow-sm shadow-emerald-500/10'
               : 'bg-gradient-to-r from-amber-500/20 to-rose-500/10 text-amber-200 border border-amber-500/30 shadow-sm shadow-amber-500/10';
           return (
             <button
@@ -113,6 +122,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     isActive
                       ? item.accent === 'violet'
                         ? 'text-violet-400'
+                        : item.accent === 'emerald'
+                        ? 'text-emerald-400'
                         : 'text-amber-400'
                       : 'text-zinc-500 group-hover:text-zinc-300'
                   }
@@ -181,7 +192,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
             {isRealEngine
               ? settings?.effectiveProvider === 'colab-gpu'
-                ? 'GPU L4/T4 do Colab ativa: músicas completas até 5:00 em 48 kHz!'
+                ? 'GPU L4/T4 do Colab ativa: até 10:00 na L4 (5:00 na T4) em 48 kHz!'
                 : settings?.effectiveProvider === 'heartmula' || settings?.effectiveProvider === 'heartmula-v2'
                 ? 'Voz humana cantando + instrumentos reais ativos gratuitamente.'
                 : 'Voz humana realista 48 kHz + capas automáticas ativos.'

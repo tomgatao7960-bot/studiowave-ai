@@ -3,9 +3,9 @@ import {
   BookOpen,
   Compass,
   Download,
-  Heart,
   Library,
   Settings,
+  Sliders,
   SlidersHorizontal,
   Sparkles,
   Wand2,
@@ -18,6 +18,7 @@ import { DurationTimerButton, formatTimerSeconds } from './components/DurationTi
 import { ExploreStylesView } from './components/ExploreStylesView';
 import { ExtendEditModal } from './components/ExtendEditModal';
 import { FooterPlayer } from './components/FooterPlayer';
+import { HarmonizeStudioView } from './components/HarmonizeStudioView';
 import { InstallAppModal } from './components/InstallAppModal';
 import { LibraryFeed } from './components/LibraryFeed';
 import { SettingsModal } from './components/SettingsModal';
@@ -33,6 +34,7 @@ import {
   AutoSongConcept,
   CreationTab,
   GenerationJob,
+  HarmonizeProfile,
   NavSection,
   PublicSettings,
   SagaChapterPlan,
@@ -55,6 +57,7 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [maxDurationSec, setMaxDurationSec] = useState<number>(300); // Hard cap: max 5:00 (300s)
   const [enforcePlayerCap, setEnforcePlayerCap] = useState<boolean>(true);
+  const [harmonizeTrackId, setHarmonizeTrackId] = useState<string | null>(null);
   const [extendTarget, setExtendTarget] = useState<{ track: Track; action: 'extend' | 'edit' } | null>(null);
   const [toast, setToast] = useState<{ text: string; tone?: 'amber' | 'emerald' | 'rose' } | null>(null);
 
@@ -176,13 +179,57 @@ export default function App() {
     if (nav === 'story') {
       setCreationTab('story');
       setLibraryFilter('stories');
+    } else if (nav === 'harmonize') {
+      setCreationTab('harmonize');
+      setLibraryFilter('all');
     } else if (nav === 'create') {
-      if (creationTab === 'story') setCreationTab('auto');
+      if (creationTab === 'story' || creationTab === 'harmonize') setCreationTab('auto');
       setLibraryFilter('all');
     } else if (nav === 'favorites') {
       setLibraryFilter('favorites');
     } else if (nav === 'library') {
       setLibraryFilter('all');
+    }
+  };
+
+  const handleOpenHarmonizeTrack = (track: Track) => {
+    setHarmonizeTrackId(track.id);
+    setActiveNav('harmonize');
+    setCreationTab('harmonize');
+    showToast(`"${track.title}" carregada no estúdio Harmonizar & Consertar!`, 'emerald');
+  };
+
+  const handleStartHarmonize = async (params: {
+    trackId: string;
+    mode: 'reproduce' | 'master-only';
+    profile: HarmonizeProfile;
+    bpm: number;
+    musicalKey: string;
+    applyFfmpegMaster: boolean;
+    fixInstruments: boolean;
+    fixPtBr: boolean;
+    preserveOriginalWords: boolean;
+    title?: string;
+    lyrics?: string;
+    genres?: string[];
+    instruments?: string[];
+    voice?: Partial<VoiceConfig>;
+    durationHint?: number;
+  }) => {
+    setIsSubmitting(true);
+    try {
+      const job = await musicEngineService.runHarmonizeTrack(params);
+      setJobs((prev) => [job, ...prev]);
+      showToast(
+        params.mode === 'master-only'
+          ? 'Masterização profissional (-14 LUFS) iniciada!'
+          : `Harmonização profissional (${params.bpm} BPM • ${params.musicalKey}) iniciada!`,
+        'emerald'
+      );
+    } catch (err) {
+      showToast((err as Error).message, 'rose');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -583,6 +630,21 @@ export default function App() {
                     <BookOpen className="h-3.5 w-3.5" />
                     História Cantada
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveNav('harmonize');
+                      setCreationTab('harmonize');
+                    }}
+                    className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
+                      creationTab === 'harmonize'
+                        ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-[#0D0D12] shadow-md shadow-emerald-500/25'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <Sliders className="h-3.5 w-3.5" />
+                    Harmonizar
+                  </button>
                 </div>
               )}
 
@@ -672,6 +734,21 @@ export default function App() {
                     onGenerate={handleGenerateCustom}
                     isBusy={isSubmitting}
                   />
+                ) : creationTab === 'harmonize' ? (
+                  <HarmonizeStudioView
+                    tracks={tracks}
+                    initialTrackId={harmonizeTrackId}
+                    currentTrack={player.currentTrack}
+                    isPlaying={player.isPlaying}
+                    onPlayTrack={player.playTrack}
+                    onTrackUploaded={(uploaded) => {
+                      setTracks((prev) => [uploaded, ...prev]);
+                      showToast(`"${uploaded.title}" importada e pronta para harmonizar!`, 'emerald');
+                    }}
+                    onStartHarmonize={handleStartHarmonize}
+                    isBusy={isSubmitting}
+                    maxDurationSec={maxDurationSec}
+                  />
                 ) : (
                   <StoryModeView
                     onGenerateSingleStory={handleGenerateSingleStory}
@@ -697,6 +774,7 @@ export default function App() {
           onToggleFavorite={handleToggleFavorite}
           onDownload={handleDownload}
           onOpenExtendEdit={(track, action) => setExtendTarget({ track, action })}
+          onOpenHarmonize={handleOpenHarmonizeTrack}
           onSyncLyricsAI={handleSyncLyricsAI}
           onDeleteTrack={handleDeleteTrack}
           expanded={isFullLibraryView}
@@ -728,6 +806,7 @@ export default function App() {
           [
             { id: 'create' as const, label: 'Criar', icon: <Wand2 className="h-4 w-4" /> },
             { id: 'story' as const, label: 'Histórias', icon: <BookOpen className="h-4 w-4" /> },
+            { id: 'harmonize' as const, label: 'Harmonizar', icon: <Sliders className="h-4 w-4" /> },
             {
               id: 'library' as const,
               label: 'Biblioteca',
@@ -735,12 +814,6 @@ export default function App() {
               badge: tracks.length || undefined,
             },
             { id: 'explore' as const, label: 'Estilos', icon: <Compass className="h-4 w-4" /> },
-            {
-              id: 'favorites' as const,
-              label: 'Favoritos',
-              icon: <Heart className="h-4 w-4" />,
-              badge: favoritesCount || undefined,
-            },
           ] as const
         ).map((tab) => {
           const active = activeNav === tab.id;
@@ -753,6 +826,8 @@ export default function App() {
                 active
                   ? tab.id === 'story'
                     ? 'text-violet-300'
+                    : tab.id === 'harmonize'
+                    ? 'text-emerald-300'
                     : 'text-amber-400'
                   : 'text-zinc-500'
               }`}

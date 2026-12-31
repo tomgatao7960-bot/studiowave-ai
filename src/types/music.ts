@@ -2,8 +2,8 @@ export type EngineProvider = 'colab-gpu' | 'heartmula' | 'heartmula-v2' | 'gemin
 export type LyriaModel = 'lyria-4' | 'lyria-3.5' | 'lyria-3-clip-preview';
 export type AudioFormat = 'mp3' | 'wav';
 
-export type NavSection = 'create' | 'story' | 'library' | 'explore' | 'favorites';
-export type CreationTab = 'auto' | 'custom' | 'story';
+export type NavSection = 'create' | 'story' | 'harmonize' | 'library' | 'explore' | 'favorites';
+export type CreationTab = 'auto' | 'custom' | 'story' | 'harmonize';
 export type StoryFidelityMode = 'exact' | 'faithful' | 'creative';
 
 export interface VoiceConfig {
@@ -149,4 +149,37 @@ export interface LyricVariation {
   title: string;
   hookPreview: string;
   lyrics: string;
+}
+
+export type HarmonizeProfile =
+  | 'worship-pro'
+  | 'story-aligned'
+  | 'ballad-studio'
+  | 'band-locked'
+  | 'acoustic-pure';
+
+export interface HarmonizeIssue {
+  id: string;
+  category: 'ptbr' | 'harmony' | 'rhythm' | 'audio';
+  severity: 'high' | 'medium' | 'info';
+  title: string;
+  detail: string;
+}
+
+export interface HarmonizeDiagnosis {
+  trackId: string;
+  qualityScore: number;
+  issues: HarmonizeIssue[];
+  recommendedProfile: HarmonizeProfile;
+  recommendedBpm: number;
+  recommendedKey: string;
+  recommendedInstruments: string[];
+  audioMetrics?: {
+    sampleRate?: number;
+    channels?: number;
+    durationSec?: number;
+    meanVolumeDb?: number;
+    maxVolumeDb?: number;
+    hasFfmpeg: boolean;
+  };
 }

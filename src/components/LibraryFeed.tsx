@@ -9,6 +9,7 @@ import {
   Play,
   PlusCircle,
   Search,
+  Sliders,
   Sparkles,
   Trash2,
   Wand2,
@@ -26,6 +27,7 @@ interface LibraryFeedProps {
   onToggleFavorite: (track: Track) => void;
   onDownload: (track: Track, format: AudioFormat) => void;
   onOpenExtendEdit: (track: Track, defaultAction: 'extend' | 'edit') => void;
+  onOpenHarmonize: (track: Track) => void;
   onSyncLyricsAI: (track: Track) => Promise<void>;
   onDeleteTrack: (track: Track) => void;
   expanded?: boolean;
@@ -49,6 +51,7 @@ export const LibraryFeed: React.FC<LibraryFeedProps> = ({
   onToggleFavorite,
   onDownload,
   onOpenExtendEdit,
+  onOpenHarmonize,
   onSyncLyricsAI,
   onDeleteTrack,
   expanded,
@@ -328,6 +331,15 @@ export const LibraryFeed: React.FC<LibraryFeedProps> = ({
               {/* Action Bar */}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-white/[0.06] pt-2.5">
                 <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpenHarmonize(track)}
+                    title="Abrir no Estúdio Harmonizar & Consertar"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/12 border border-emerald-500/25 px-2 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors"
+                  >
+                    <Sliders className="h-3 w-3 text-emerald-400" />
+                    Harmonizar
+                  </button>
                   <button
                     type="button"
                     onClick={() => onOpenExtendEdit(track, 'extend')}

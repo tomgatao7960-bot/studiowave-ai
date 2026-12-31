@@ -2,6 +2,8 @@ import {
   AudioFormat,
   AutoSongConcept,
   GenerationJob,
+  HarmonizeDiagnosis,
+  HarmonizeProfile,
   LyricVariation,
   PublicSettings,
   SagaChapterPlan,
@@ -224,6 +226,68 @@ export const musicEngineService = {
   syncLyricsWithAI(trackId: string): Promise<Track> {
     return apiRequest<Track>(`/tracks/${trackId}/sync-lyrics`, {
       method: 'POST',
+    });
+  },
+
+  diagnoseTrack(trackId: string): Promise<HarmonizeDiagnosis> {
+    return apiRequest<HarmonizeDiagnosis>('/harmonize/diagnose', {
+      method: 'POST',
+      body: JSON.stringify({ trackId }),
+    });
+  },
+
+  prepareHarmonizedLyrics(params: {
+    title: string;
+    lyrics: string;
+    genres: string[];
+    bpm: number;
+    musicalKey: string;
+    isStory?: boolean;
+    preserveOriginalWords?: boolean;
+  }): Promise<{ title: string; polishedLyrics: string; changesSummary: string[] }> {
+    return apiRequest<{ title: string; polishedLyrics: string; changesSummary: string[] }>(
+      '/harmonize/prepare-lyrics',
+      {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }
+    );
+  },
+
+  uploadAudioForHarmonize(params: {
+    filename: string;
+    audioBase64: string;
+    title?: string;
+    lyrics?: string;
+    genres?: string[];
+    instruments?: string[];
+  }): Promise<Track> {
+    return apiRequest<Track>('/harmonize/upload', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  runHarmonizeTrack(params: {
+    trackId: string;
+    mode: 'reproduce' | 'master-only';
+    profile: HarmonizeProfile;
+    bpm: number;
+    musicalKey: string;
+    applyFfmpegMaster: boolean;
+    fixInstruments: boolean;
+    fixPtBr: boolean;
+    preserveOriginalWords: boolean;
+    title?: string;
+    lyrics?: string;
+    genres?: string[];
+    instruments?: string[];
+    voice?: Partial<VoiceConfig>;
+    durationHint?: number;
+  }): Promise<GenerationJob> {
+    return apiRequest<GenerationJob>('/harmonize/run', {
+      method: 'POST',
+      body: JSON.stringify(params),
     });
   },
 

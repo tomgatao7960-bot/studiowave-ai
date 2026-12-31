@@ -720,6 +720,90 @@ ${
   return fallbackSet.slice(0, count);
 }
 
+/**
+ * Polishes an existing song or worship lyric to professional Brazilian Portuguese
+ * and locked rhythmic meter while keeping the user's exact message, faith, and story intact.
+ */
+export async function polishLyricsForHarmonization(
+  settings: AppSettings,
+  params: {
+    title: string;
+    lyrics: string;
+    genres: string[];
+    bpm: number;
+    musicalKey: string;
+    isStory?: boolean;
+    preserveOriginalWords?: boolean;
+  }
+): Promise<{ title: string; polishedLyrics: string; changesSummary: string[] }> {
+  const { deterministicPolishPtBrLyrics } = await import('./harmonizerEngine.js');
+  const localCheck = deterministicPolishPtBrLyrics(params.lyrics);
+
+  if (!settings.geminiApiKey || !params.lyrics.trim()) {
+    return {
+      title: replaceRezaWithOracao(params.title || 'Faixa Harmonizada'),
+      polishedLyrics: localCheck.polishedLyrics,
+      changesSummary: localCheck.changesSummary,
+    };
+  }
+
+  try {
+    const prompt = `Você é um produtor musical brasileiro sênior e revisor de letras de estúdio (especialista em louvores, MPB, sertanejo e histórias cantadas).
+Sua missão é REVISAR e POLIR a letra abaixo para nível PROFISSIONAL de gravação em Português do Brasil (${params.genres.join(', ') || 'Música Brasileira'}, andamento ${params.bpm} BPM, tom ${params.musicalKey}):
+
+REGRAS OBRIGATÓRIAS:
+1. ${
+      params.preserveOriginalWords !== false
+        ? 'MANTENHA AO MÁXIMO as frases originais, nomes, história, fé e sentido exato da letra enviada! Faça apenas correções reais de português, concordância, acentuação e métrica para encaixar na batida sem cortar palavras.'
+        : 'Melhore a fluidez, rima e emoção mantendo a mesma história, tema e mensagem central.'
+    }
+2. Corrija palavras sem padrão do Português Brasileiro, erros de português, expressões truncadas ou fora do compasso.
+3. NUNCA use as palavras "reza", "rezar", "rezo", "rezando" — use SEMPRE "oração", "orar", "oro", "orando".
+4. Ajuste cada linha cantada para 5 a 9 palavras (métrica regular e respirável) para a voz encaixar perfeitamente na batida de ${params.bpm} BPM sem atropelar nenhum instrumento.
+5. NUNCA deixe rótulos de falante ("Voz 1:", "Homem:", "Mulher:", "Narrador:") nem rubricas entre parênteses no meio dos versos.
+6. Use tags limpas: [Intro], [Verso 1], [Pré-Refrão], [Refrão], [Verso 2], [Ponte], [Refrão], [Outro].
+
+Título atual: ${params.title}
+Letra original:
+"""
+${params.lyrics}
+"""
+
+Retorne APENAS um JSON válido:
+{
+  "title": "Título corrigido (ou o mesmo se já estiver ótimo)",
+  "polishedLyrics": "Letra completa revisada e pronta para cantar no compasso",
+  "changesSummary": ["Resumo curto da melhoria 1", "Resumo curto da melhoria 2", "Resumo curto da melhoria 3"]
+}`;
+
+    const out = await generateTextWithCascade(settings.geminiApiKey, prompt);
+    const parsed = extractJsonBlock<{
+      title?: string;
+      polishedLyrics?: string;
+      changesSummary?: string[];
+    }>(out);
+
+    if (parsed?.polishedLyrics) {
+      return {
+        title: replaceRezaWithOracao(parsed.title || params.title || 'Faixa Harmonizada'),
+        polishedLyrics: replaceRezaWithOracao(parsed.polishedLyrics),
+        changesSummary:
+          Array.isArray(parsed.changesSummary) && parsed.changesSummary.length > 0
+            ? parsed.changesSummary.slice(0, 5)
+            : localCheck.changesSummary,
+      };
+    }
+  } catch (err) {
+    console.warn('[StudioWave] Polish lyrics fallback:', (err as Error).message);
+  }
+
+  return {
+    title: replaceRezaWithOracao(params.title || 'Faixa Harmonizada'),
+    polishedLyrics: localCheck.polishedLyrics,
+    changesSummary: localCheck.changesSummary,
+  };
+}
+
 export async function planStorySaga(
   settings: AppSettings,
   params: {

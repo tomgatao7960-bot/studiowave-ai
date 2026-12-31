@@ -145,3 +145,36 @@ export interface LyricVariation {
   hookPreview: string;
   lyrics: string;
 }
+
+export type HarmonizeProfile =
+  | 'worship-pro'
+  | 'story-aligned'
+  | 'ballad-studio'
+  | 'band-locked'
+  | 'acoustic-pure';
+
+export interface HarmonizeIssue {
+  id: string;
+  category: 'ptbr' | 'harmony' | 'rhythm' | 'audio';
+  severity: 'high' | 'medium' | 'info';
+  title: string;
+  detail: string;
+}
+
+export interface HarmonizeDiagnosis {
+  trackId: string;
+  qualityScore: number;
+  issues: HarmonizeIssue[];
+  recommendedProfile: HarmonizeProfile;
+  recommendedBpm: number;
+  recommendedKey: string;
+  recommendedInstruments: string[];
+  audioMetrics?: {
+    sampleRate?: number;
+    channels?: number;
+    durationSec?: number;
+    meanVolumeDb?: number;
+    maxVolumeDb?: number;
+    hasFfmpeg: boolean;
+  };
+}

@@ -41,9 +41,16 @@ import {
   generateMusicWithLyria,
   isFreeTierQuotaError,
   planStorySaga,
+  polishLyricsForHarmonization,
   testGeminiConnection,
   transcribeAndSyncLyrics,
 } from './geminiEngine.js';
+import {
+  curateCohesiveInstruments,
+  diagnoseTrackForRepair,
+  getProfileConfig,
+  masterAudioBufferWithFfmpeg,
+} from './harmonizerEngine.js';
 import {
   generateCoverWithColab,
   generateWithColabAceStep,
@@ -69,6 +76,7 @@ import {
   AudioFormat,
   GenerateMusicPayload,
   GenerationJob,
+  HarmonizeProfile,
   SagaChapterPlan,
   Track,
   VoiceConfig,
@@ -1178,6 +1186,513 @@ app.get('/api/tracks/:id/download', (req, res) => {
   }
 
   res.download(localPath, `${safeName}.${track.audioFormat}`);
+});
+
+// ======================================================
+// HARMONIZE, REPAIR & STUDIO MASTERING ROUTES
+// ======================================================
+
+// 1. Diagnose a track (lyrics PT-BR, rhythm/BPM, instrument clashes, real audio loudness)
+app.post('/api/harmonize/diagnose', async (req, res) => {
+  try {
+    const trackId = String(req.body?.trackId || '').trim();
+    const tracks = loadTracks();
+    const found = trackId ? tracks.find((t) => t.id === trackId) : undefined;
+    if (!found) {
+      res.status(404).json({ error: 'Música não encontrada na biblioteca para diagnóstico.' });
+      return;
+    }
+    const localAudio = getLocalAudioPath(found.audioUrl);
+    const diagnosis = await diagnoseTrackForRepair(found, localAudio);
+    res.json(diagnosis);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao diagnosticar faixa.' });
+  }
+});
+
+// 2. Polish PT-BR lyrics & align meter for a track before re-production
+app.post('/api/harmonize/prepare-lyrics', async (req, res) => {
+  try {
+    const settings = loadSettings();
+    const result = await polishLyricsForHarmonization(settings, {
+      title: String(req.body?.title || ''),
+      lyrics: String(req.body?.lyrics || ''),
+      genres: Array.isArray(req.body?.genres) ? req.body.genres : [],
+      bpm: Number(req.body?.bpm || 80),
+      musicalKey: String(req.body?.musicalKey || 'Sol Maior (G)'),
+      isStory: Boolean(req.body?.isStory),
+      preserveOriginalWords: req.body?.preserveOriginalWords !== false,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao revisar letra em Português.' });
+  }
+});
+
+// 3. Import external MP3/WAV from PC into library so it can be diagnosed, harmonized or mastered
+app.post('/api/harmonize/upload', (req, res) => {
+  try {
+    const filename = String(req.body?.filename || 'Faixa Importada.mp3');
+    const audioBase64 = String(req.body?.audioBase64 || '');
+    const title =
+      String(req.body?.title || '').trim() ||
+      filename.replace(/\.(mp3|wav|m4a|ogg)$/i, '').replace(/[_-]+/g, ' ').trim() ||
+      'Música Importada';
+    const lyrics = replaceRezaWithOracao(String(req.body?.lyrics || '').trim());
+    const genres =
+      Array.isArray(req.body?.genres) && req.body.genres.length > 0
+        ? req.body.genres
+        : ['Gospel Brasileiro', 'MPB'];
+    const instruments =
+      Array.isArray(req.body?.instruments) && req.body.instruments.length > 0
+        ? req.body.instruments
+        : ['Piano de Cauda', 'Violão de Aço', 'Baixo Elétrico', 'Bateria Acústica'];
+
+    if (!audioBase64 || audioBase64.length < 100) {
+      res.status(400).json({ error: 'Arquivo de áudio inválido ou vazio.' });
+      return;
+    }
+
+    const cleanB64 = audioBase64.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(cleanB64, 'base64');
+    if (buffer.length < 4096) {
+      res.status(400).json({ error: 'Arquivo de áudio muito pequeno ou corrompido.' });
+      return;
+    }
+
+    const format: AudioFormat =
+      filename.toLowerCase().endsWith('.wav') || buffer.toString('ascii', 0, 4) === 'RIFF' ? 'wav' : 'mp3';
+    const trackId = uuidv4();
+    const audioUrl = saveAudioFile(trackId, buffer, format);
+    const svgBuf = generateStudioCoverSvg({ title, genres, isStory: false });
+    const coverUrl = saveCoverFile(trackId, svgBuf, 'svg');
+    const waveform = extractWaveformFromAudioBuffer(buffer, 96);
+    const estDuration =
+      format === 'wav' && buffer.length > 44
+        ? Math.max(15, Math.min(600, Math.round((buffer.length - 44) / (48000 * 4))))
+        : Math.max(15, Math.min(600, Math.round(buffer.length / 24000)));
+
+    const importedTrack: Track = {
+      id: trackId,
+      title,
+      description: `Áudio importado (${filename}) para harmonização e masterização profissional.`,
+      lyrics: lyrics || '',
+      syncedLyrics: lyrics ? estimateSyncedLyrics(lyrics, estDuration) : [],
+      lyricsSyncSource: 'estimated',
+      genres,
+      instruments,
+      voice: { ...DEFAULT_VOICE },
+      instrumentalOnly: !lyrics,
+      negativePrompt: 'sem voz robótica, sem batida fora de tempo, sem desafinação',
+      technicalPrompt: `Imported audio: ${title}`,
+      duration: estDuration,
+      audioUrl,
+      audioFormat: format,
+      coverUrl,
+      waveform,
+      favorite: false,
+      createdAt: new Date().toISOString(),
+      provider: 'custom',
+      modelUsed: 'Áudio Importado',
+    };
+
+    addTrack(importedTrack);
+    res.status(201).json(importedTrack);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Erro ao importar áudio.' });
+  }
+});
+
+// 4. Run Professional Harmonization & Studio Mastering (either full AI re-production + ffmpeg master OR instant DSP master)
+app.post('/api/harmonize/run', (req, res) => {
+  const trackIdSrc = String(req.body?.trackId || '').trim();
+  const tracks = loadTracks();
+  const source = tracks.find((t) => t.id === trackIdSrc);
+  if (!source) {
+    res.status(404).json({ error: 'Selecione uma música válida da biblioteca para consertar.' });
+    return;
+  }
+
+  const mode: 'reproduce' | 'master-only' =
+    req.body?.mode === 'master-only' ? 'master-only' : 'reproduce';
+  const profile: HarmonizeProfile = (req.body?.profile as HarmonizeProfile) || 'worship-pro';
+  const bpm = Math.max(55, Math.min(160, Number(req.body?.bpm || getProfileConfig(profile).bpm)));
+  const musicalKey = String(req.body?.musicalKey || getProfileConfig(profile).key).trim();
+  const applyFfmpegMaster = req.body?.applyFfmpegMaster !== false;
+  const fixInstruments = req.body?.fixInstruments !== false;
+  const fixPtBr = req.body?.fixPtBr !== false;
+  const preserveOriginalWords = req.body?.preserveOriginalWords !== false;
+  const customTitle = String(req.body?.title || '').trim();
+  const customLyrics = typeof req.body?.lyrics === 'string' ? req.body.lyrics.trim() : '';
+  const customGenres: string[] =
+    Array.isArray(req.body?.genres) && req.body.genres.length > 0 ? req.body.genres : source.genres;
+  const requestedInstruments: string[] =
+    Array.isArray(req.body?.instruments) && req.body.instruments.length > 0
+      ? req.body.instruments
+      : source.instruments;
+  const customVoice: VoiceConfig = {
+    ...DEFAULT_VOICE,
+    ...source.voice,
+    ...(req.body?.voice || {}),
+    language: fixPtBr ? 'Português (Brasil)' : (req.body?.voice?.language || source.voice.language || 'Português (Brasil)'),
+    naturalness: Math.max(92, Number(req.body?.voice?.naturalness ?? source.voice.naturalness ?? 96)),
+  };
+  const durationHint = Math.max(
+    30,
+    Math.min(HARD_MAX_DURATION_SEC, Number(req.body?.durationHint || source.duration || 240))
+  );
+
+  const jobId = uuidv4();
+  const finalTitle = replaceRezaWithOracao(
+    customTitle ||
+      `${source.title.replace(/\s*\((?:Harmonizada|Masterizada)[^)]*\)\s*$/i, '')} (${
+        mode === 'master-only' ? 'Masterizada Pro' : 'Harmonizada Pro'
+      })`
+  );
+
+  const job: GenerationJob = {
+    id: jobId,
+    status: 'queued',
+    progress: 10,
+    stageLabel:
+      mode === 'master-only'
+        ? 'Preparando masterização profissional de estúdio (EQ + Compressor + -14 LUFS)...'
+        : `Harmonizando voz, instrumentos e batida (${bpm} BPM • ${musicalKey})...`,
+    title: finalTitle,
+    createdAt: new Date().toISOString(),
+  };
+  jobs.set(jobId, job);
+
+  void (async () => {
+    const settings = loadSettings();
+    const effectiveProvider = getEffectiveProvider(settings);
+    const profileCfg = getProfileConfig(profile);
+
+    try {
+      const newTrackId = uuidv4();
+
+      // --- MODE A: INSTANT REAL DSP STUDIO MASTERING (keeps existing recording, polishes audio cleanly) ---
+      if (mode === 'master-only') {
+        const localSrcPath = getLocalAudioPath(source.audioUrl);
+        if (!localSrcPath || !fs.existsSync(localSrcPath)) {
+          throw new Error('Arquivo de áudio original não encontrado no disco para masterização.');
+        }
+
+        updateJob(jobId, {
+          status: 'generating-audio',
+          progress: 45,
+          stageLabel: 'Aplicando EQ vocal, limpeza de graves, compressão e normalização -14 LUFS...',
+        });
+
+        const srcBuffer = fs.readFileSync(localSrcPath);
+        const masterRes = await masterAudioBufferWithFfmpeg(srcBuffer, source.audioFormat, profile);
+
+        const finalLyrics = replaceRezaWithOracao(customLyrics || source.lyrics);
+        const audioUrl = saveAudioFile(newTrackId, masterRes.buffer, masterRes.format);
+        const waveform = extractWaveformFromAudioBuffer(masterRes.buffer, 96);
+
+        let syncedLyrics = source.syncedLyrics?.length
+          ? source.syncedLyrics
+          : estimateSyncedLyrics(finalLyrics, source.duration);
+
+        const masteredTrack: Track = {
+          ...source,
+          id: newTrackId,
+          title: finalTitle,
+          lyrics: finalLyrics,
+          syncedLyrics,
+          audioUrl,
+          audioFormat: masterRes.format,
+          waveform,
+          favorite: false,
+          createdAt: new Date().toISOString(),
+          modelUsed: masterRes.mastered
+            ? `${source.modelUsed} • Master Pro`
+            : `${source.modelUsed} • Polido`,
+          parentTrackId: source.id,
+          editHistory: [
+            ...(source.editHistory || []),
+            `Masterização Estúdio (${profile}) • EQ Vocal + -14 LUFS`,
+          ],
+        };
+
+        addTrack(masteredTrack);
+
+        if (masterRes.format === 'mp3') {
+          const outPath = getLocalAudioPath(audioUrl);
+          if (outPath) {
+            try {
+              const tagged = embedCoverAndMetadataIntoMp3(fs.readFileSync(outPath), masteredTrack);
+              fs.writeFileSync(outPath, tagged);
+            } catch (tagErr) {
+              console.warn('[StudioWave] ID3 tagger aviso (master):', (tagErr as Error).message);
+            }
+          }
+        }
+
+        updateJob(jobId, {
+          status: 'completed',
+          progress: 100,
+          stageLabel: 'Masterização profissional concluída!',
+          trackId: masteredTrack.id,
+          track: masteredTrack,
+        });
+        return;
+      }
+
+      // --- MODE B: FULL PROFESSIONAL HARMONIZATION & RE-PRODUCTION ---
+      let polishedLyrics = replaceRezaWithOracao(customLyrics || source.lyrics || '');
+      if (!source.instrumentalOnly && polishedLyrics && fixPtBr && !customLyrics) {
+        updateJob(jobId, {
+          status: 'writing-lyrics',
+          progress: 22,
+          stageLabel: 'Revisando Português Brasileiro, dicção e métrica no compasso...',
+        });
+        const pol = await polishLyricsForHarmonization(settings, {
+          title: finalTitle,
+          lyrics: polishedLyrics,
+          genres: customGenres,
+          bpm,
+          musicalKey,
+          isStory: source.isStory,
+          preserveOriginalWords,
+        });
+        polishedLyrics = pol.polishedLyrics;
+      }
+
+      const finalInstruments = fixInstruments
+        ? curateCohesiveInstruments(requestedInstruments, customGenres, profile)
+        : requestedInstruments;
+
+      const engineMaxSec = effectiveProvider === 'colab-gpu' ? HARD_MAX_DURATION_SEC : 300;
+      const cappedDuration = Math.max(30, Math.min(engineMaxSec, durationHint));
+      const charCeiling =
+        effectiveProvider === 'colab-gpu' ? 4600 : effectiveProvider === 'gemini' ? 2400 : 900;
+
+      if (!source.instrumentalOnly && polishedLyrics) {
+        const guarded = enforceMaxDurationLyrics(polishedLyrics, cappedDuration, charCeiling);
+        polishedLyrics = guarded.trimmedLyrics;
+      }
+
+      const lockedHarmonyDirective = `${profileCfg.styleDirective}, steady ${bpm} BPM quantized beat, musical key ${musicalKey}, tightly aligned vocal and instrumental harmony, crystal clear natural Brazilian Portuguese pronunciation, zero off-beat timing, zero pitch drift, zero robotic artifacts`;
+
+      const technicalPrompt = buildOptimizedMusicPrompt({
+        title: finalTitle,
+        description: `${source.description || finalTitle}. HARMONIZATION DIRECTIVE: ${lockedHarmonyDirective}.`,
+        lyrics: polishedLyrics,
+        genres: customGenres,
+        instruments: finalInstruments,
+        voice: customVoice,
+        instrumentalOnly: source.instrumentalOnly,
+        negativePrompt:
+          'sem voz robótica, sem desafinação, sem batida fora de tempo, sem instrumentos embolados, sem cortar palavras, sem sotaque estrangeiro no português',
+        isStory: source.isStory,
+        storyTone: source.storyTone,
+        storyArrangement: profile === 'band-locked' ? 'groove' : profile === 'acoustic-pure' ? 'intimate' : 'cinematic',
+        durationHint: cappedDuration,
+      });
+
+      updateJob(jobId, {
+        status: 'generating-audio',
+        progress: 40,
+        stageLabel: `Regravando com harmonia travada (${bpm} BPM • ${musicalKey}) em ${effectiveProvider.toUpperCase()}...`,
+      });
+
+      let audioBuffer: Buffer;
+      let audioFormat: AudioFormat = settings.preferredAudioFormat || 'mp3';
+      let duration = cappedDuration;
+      let interactionId: string | undefined;
+      let modelUsed = 'StudioWave Pro Harmonizer';
+      let actualProvider = effectiveProvider;
+
+      const baseStyleTags = buildHeartMulaStyleTags({
+        genres: customGenres,
+        instruments: finalInstruments,
+        voice: customVoice,
+        instrumentalOnly: source.instrumentalOnly,
+        description: lockedHarmonyDirective,
+        lyrics: polishedLyrics,
+        isStory: source.isStory,
+        storyTone: source.storyTone,
+        storyArrangement: profile === 'band-locked' ? 'groove' : profile === 'acoustic-pure' ? 'intimate' : 'cinematic',
+        durationSec: cappedDuration,
+      });
+      const proStyleTags = `${bpm} BPM, ${musicalKey}, ${profileCfg.styleDirective}, ${baseStyleTags}`.slice(0, 620);
+
+      const cleanVocalLyrics = normalizeLyricsForHeartMula(
+        polishedLyrics,
+        source.instrumentalOnly,
+        undefined,
+        customVoice.language
+      );
+
+      if (effectiveProvider === 'colab-gpu') {
+        const colabRes = await generateWithColabAceStep(
+          settings,
+          {
+            styleTags: proStyleTags,
+            lyrics: cleanVocalLyrics,
+            durationSec: cappedDuration,
+            instrumentalOnly: source.instrumentalOnly,
+            format: audioFormat,
+            vocalLanguage: mapLanguageToIsoCode(customVoice.language),
+          },
+          (stageLabel, progress) =>
+            updateJob(jobId, { stageLabel, ...(progress !== undefined ? { progress } : {}) })
+        );
+        audioBuffer = colabRes.audioBuffer;
+        audioFormat = colabRes.format;
+        duration = colabRes.estimatedDuration;
+        modelUsed = `${colabRes.modelUsed} • Pro`;
+      } else if (effectiveProvider === 'heartmula' || effectiveProvider === 'heartmula-v2') {
+        const hm = await generateMusicWithHeartMuLa(
+          {
+            genres: customGenres,
+            instruments: finalInstruments,
+            voice: customVoice,
+            instrumentalOnly: source.instrumentalOnly,
+            description: lockedHarmonyDirective,
+            lyrics: polishedLyrics,
+            isStory: source.isStory,
+            storyTone: source.storyTone,
+            durationSec: cappedDuration,
+          },
+          (stageLabel) => updateJob(jobId, { progress: 62, stageLabel }),
+          effectiveProvider === 'heartmula-v2' ? 'mirror' : 'official',
+          settings.hfToken
+        );
+        audioBuffer = hm.audioBuffer;
+        audioFormat = hm.format;
+        duration = hm.estimatedDuration;
+        modelUsed = `${hm.modelUsed} • Pro`;
+      } else if (effectiveProvider === 'gemini') {
+        const lyriaRes = await generateMusicWithLyria(settings, technicalPrompt, audioFormat);
+        audioBuffer = lyriaRes.audioBuffer;
+        audioFormat = lyriaRes.format;
+        duration = lyriaRes.estimatedDuration;
+        interactionId = lyriaRes.interactionId;
+        modelUsed = `${settings.lyriaModel} • Pro`;
+      } else {
+        const demo = synthesizeDemoTrack({
+          title: finalTitle,
+          genres: customGenres,
+          instruments: finalInstruments,
+          emotion: customVoice.emotion,
+          durationSec: 28,
+        });
+        audioBuffer = demo.wavBuffer;
+        audioFormat = 'wav';
+        duration = demo.duration;
+        modelUsed = 'demo-pro-master';
+      }
+
+      // Apply real studio DSP mastering via ffmpeg if enabled!
+      if (applyFfmpegMaster) {
+        updateJob(jobId, {
+          status: 'generating-cover',
+          progress: 90,
+          stageLabel: 'Aplicando masterização final de estúdio (EQ Vocal + Compressor + -14 LUFS)...',
+        });
+        const mastered = await masterAudioBufferWithFfmpeg(audioBuffer, audioFormat, profile);
+        audioBuffer = mastered.buffer;
+        audioFormat = mastered.format;
+        if (mastered.mastered && !modelUsed.includes('Master')) {
+          modelUsed = `${modelUsed} + Master`;
+        }
+      }
+
+      const audioUrl = saveAudioFile(newTrackId, audioBuffer, audioFormat);
+      const waveform = extractWaveformFromAudioBuffer(audioBuffer, 96);
+
+      // Reuse high-res AI cover from original track if available, otherwise generate fresh studio cover
+      let coverUrl = source.coverUrl;
+      if (!coverUrl || coverUrl.endsWith('.svg')) {
+        let aiCover: { buffer: Buffer; ext: 'png' | 'jpg' | 'webp' } | null = null;
+        if (settings.autoCoverArt && settings.colabUrl) {
+          aiCover = await generateCoverWithColab(settings, {
+            title: finalTitle,
+            description: source.description,
+            genres: customGenres,
+            isStory: source.isStory,
+            visualTheme: source.storyTone,
+          });
+        }
+        if (aiCover) {
+          coverUrl = saveCoverFile(newTrackId, aiCover.buffer, aiCover.ext);
+        } else {
+          const svgBuf = generateStudioCoverSvg({
+            title: finalTitle,
+            genres: customGenres,
+            isStory: source.isStory,
+            chapterNumber: source.chapterNumber,
+          });
+          coverUrl = saveCoverFile(newTrackId, svgBuf, 'svg');
+        }
+      }
+
+      const syncedLyrics = source.instrumentalOnly ? [] : estimateSyncedLyrics(polishedLyrics, duration);
+
+      const harmonizedTrack: Track = {
+        ...source,
+        id: newTrackId,
+        title: finalTitle,
+        lyrics: source.instrumentalOnly ? '[Instrumental]' : polishedLyrics,
+        syncedLyrics,
+        lyricsSyncSource: 'estimated',
+        genres: customGenres,
+        instruments: finalInstruments,
+        voice: customVoice,
+        technicalPrompt,
+        duration,
+        audioUrl,
+        audioFormat,
+        coverUrl,
+        waveform,
+        favorite: false,
+        createdAt: new Date().toISOString(),
+        provider: actualProvider,
+        modelUsed,
+        interactionId,
+        parentTrackId: source.id,
+        editHistory: [
+          ...(source.editHistory || []),
+          `Harmonizada Pro (${bpm} BPM • ${musicalKey} • ${profile})`,
+        ],
+      };
+
+      addTrack(harmonizedTrack);
+
+      if (audioFormat === 'mp3') {
+        const outPath = getLocalAudioPath(audioUrl);
+        if (outPath) {
+          try {
+            const tagged = embedCoverAndMetadataIntoMp3(fs.readFileSync(outPath), harmonizedTrack);
+            fs.writeFileSync(outPath, tagged);
+          } catch (tagErr) {
+            console.warn('[StudioWave] ID3 tagger aviso (harmonize):', (tagErr as Error).message);
+          }
+        }
+      }
+
+      updateJob(jobId, {
+        status: 'completed',
+        progress: 100,
+        stageLabel: 'Música harmonizada e masterizada em nível profissional!',
+        trackId: harmonizedTrack.id,
+        track: harmonizedTrack,
+      });
+    } catch (err) {
+      console.error('[StudioWave] Harmonize error:', err);
+      updateJob(jobId, {
+        status: 'failed',
+        progress: 100,
+        stageLabel: 'Falha ao harmonizar faixa',
+        error: (err as Error).message || 'Erro desconhecido na harmonização.',
+      });
+    }
+  })();
+
+  res.status(202).json(job);
 });
 
 // Serve built frontend in production
